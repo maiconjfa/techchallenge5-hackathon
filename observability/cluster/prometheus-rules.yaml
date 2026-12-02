@@ -1,0 +1,176 @@
+# Regras de SLI/SLO e alertas multi-janela (Prometheus Operator).
+#
+# Aplicadas no namespace observability. O label "release" precisa casar com
+# prometheus.prometheusSpec.ruleSelector do kube-prometheus-stack
+# (ver observability/cluster/kube-prometheus-stack-values.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: solidarytech-slo
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/component: observability
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: solidarytech.sli
+      interval: 30s
+      rules:
+        - record: solidarytech:http_requests:rate5m
+          expr: sum by (service) (rate(solidarytech_http_requests_total[5m]))
+
+        - record: solidarytech:http_errors:ratio5m
+          expr: |
+            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[5m])), 0.001)
+
+        - record: solidarytech:http_errors:ratio1h
+          expr: |
+            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[1h]))
+            /
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[1h])), 0.001)
+
+        - record: solidarytech:http_errors:ratio6h
+          expr: |
+            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[6h]))
+            /
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[6h])), 0.001)
+
+        - record: solidarytech:http_latency_p95_5m
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (service, le) (rate(solidarytech_http_request_duration_seconds_bucket[5m]))
+            )
+
+        # Error budget do donation-service: SLO de 99,5% em 30 dias.
+        - record: solidarytech:slo_availability_target
+          expr: vector(0.995)
+
+        - record: solidarytech:donation_availability_30d
+          expr: |
+            1 - (
+              sum(rate(solidarytech_http_requests_total{service="donation-service",status=~"5.."}[30d]))
+              /
+              clamp_min(sum(rate(solidarytech_http_requests_total{service="donation-service"}[30d])), 0.001)
+            )
+
+        - record: solidarytech:donation_error_budget_remaining
+          expr: |
+            clamp_min(
+              1 - (
+                (1 - solidarytech:donation_availability_30d) / 0.005
+              ),
+              0
+            )
+
+        - record: solidarytech:donation_burn_rate_1h
+          expr: solidarytech:http_errors:ratio1h{service="donation-service"} / 0.005
+
+        - record: solidarytech:donation_burn_rate_6h
+          expr: solidarytech:http_errors:ratio6h{service="donation-service"} / 0.005
+
+    - name: solidarytech.alerts
+      rules:
+        # Fast burn: 2% do error budget mensal consumido em 1h.
+        - alert: SolidaryTechSLOFastBurn
+          expr: solidarytech:donation_burn_rate_1h > 14.4
+          for: 5m
+          labels:
+            severity: critical
+            service: donation-service
+            slo: availability
+          annotations:
+            summary: "Queima rapida do error budget do donation-service"
+            description: "Burn rate 1h {{ $value | printf \"%.1f\" }} (limite 14,4). Siga docs/itsm/runbooks/donation-hot-path.md."
+            runbook_url: "https://github.com/maiconjfa/techchallenge5-hackathon/blob/main/docs/itsm/runbooks/donation-hot-path.md"
+
+        # Slow burn: 10% do budget em 6h.
+        - alert: SolidaryTechSLOSlowBurn
+          expr: solidarytech:donation_burn_rate_6h > 6
+          for: 30m
+          labels:
+            severity: warning
+            service: donation-service
+            slo: availability
+          annotations:
+            summary: "Queima constante do error budget do donation-service"
+            description: "Burn rate 6h {{ $value | printf \"%.1f\" }} (limite 6). Investigue erros 5xx e latencia."
+            runbook_url: "https://github.com/maiconjfa/techchallenge5-hackathon/blob/main/docs/itsm/runbooks/donation-hot-path.md"
+
+        - alert: SolidaryTechErrorBudgetExhausted
+          expr: solidarytech:donation_error_budget_remaining <= 0
+          for: 10m
+          labels:
+            severity: critical
+            service: donation-service
+            slo: availability
+          annotations:
+            summary: "Error budget do donation-service esgotado"
+            description: "Congele mudancas de risco ate o budget se recuperar (politica em docs/sre.md)."
+
+        - alert: SolidaryTechHighErrorRate
+          expr: solidarytech:http_errors:ratio5m > 0.05
+          for: 10m
+          labels:
+            severity: critical
+            service: "{{ $labels.service }}"
+          annotations:
+            summary: "Taxa de erros 5xx acima de 5% em {{ $labels.service }}"
+            description: "Verifique logs, dependencias e o runbook do servico."
+
+        - alert: SolidaryTechHighLatency
+          expr: solidarytech:http_latency_p95_5m{service="donation-service"} > 0.5
+          for: 10m
+          labels:
+            severity: warning
+            service: donation-service
+          annotations:
+            summary: "Latencia p95 acima de 500ms no donation-service"
+            description: "Investigue saturacao de CPU, conexoes do RDS e latencia do SQS."
+
+        - alert: SolidaryTechDonationOutboxBacklog
+          expr: donation_outbox_pending > 50
+          for: 10m
+          labels:
+            severity: warning
+            service: donation-service
+          annotations:
+            summary: "Backlog de outbox acima de 50 eventos"
+            description: "Possivel indisponibilidade do SQS. Ver docs/itsm/runbooks/sqs-outbox.md."
+            runbook_url: "https://github.com/maiconjfa/techchallenge5-hackathon/blob/main/docs/itsm/runbooks/sqs-outbox.md"
+
+        - alert: SolidaryTechWorkerErrors
+          expr: |
+            sum(rate(donation_worker_messages_total{result="error"}[5m]))
+            /
+            clamp_min(sum(rate(donation_worker_messages_total[5m])), 0.001) > 0.05
+          for: 10m
+          labels:
+            severity: critical
+            service: donation-worker
+          annotations:
+            summary: "Worker de doacoes com mais de 5% de erros"
+            description: "Mensagens serao reentregues e podem cair na DLQ. Ver docs/itsm/runbooks/dlq.md."
+
+        - alert: SolidaryTechDLQMessages
+          expr: increase(donation_dlq_messages_total[10m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+            service: donation-worker
+          annotations:
+            summary: "Novas mensagens na DLQ de doacoes"
+            description: "Analise dead_letter_events e siga docs/itsm/runbooks/dlq.md."
+            runbook_url: "https://github.com/maiconjfa/techchallenge5-hackathon/blob/main/docs/itsm/runbooks/dlq.md"
+
+        - alert: SolidaryTechServiceDown
+          expr: up{job=~"ngo-service|donation-service|volunteer-service|donation-worker"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            service: "{{ $labels.job }}"
+          annotations:
+            summary: "Servico {{ $labels.job }} indisponivel para scrape"
+            description: "Verifique pods, readiness e eventos do cluster."

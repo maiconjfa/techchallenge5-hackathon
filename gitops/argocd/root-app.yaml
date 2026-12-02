@@ -1,0 +1,37 @@
+# Bootstrap do GitOps (aplicar UMA vez, com ArgoCD ja instalado no cluster):
+#
+#   kubectl apply -f gitops/argocd/project.yaml
+#   kubectl apply -f gitops/argocd/root-app.yaml
+#
+# O root app reconcilia gitops/argocd/apps, criando as Applications filhas
+# em ondas: Prometheus Operator (10) -> observabilidade (20) -> workloads (30).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: solidarytech-root
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: solidarytech
+  source:
+    repoURL: https://github.com/maiconjfa/techchallenge5-hackathon.git
+    targetRevision: main
+    path: gitops/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

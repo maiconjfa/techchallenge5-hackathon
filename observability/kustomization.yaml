@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Stack de observabilidade do cluster (aplicada pelo ArgoCD).
+#
+# O kube-prometheus-stack (Helm) e instalado por uma Application separada em
+# gitops/argocd/kube-prometheus-stack.yaml.
+namespace: observability
+
+resources:
+  - namespace.yaml
+  - cluster/prometheus-rules.yaml
+  - cluster/loki.yaml
+  - cluster/tempo.yaml
+  - cluster/otel-collector.yaml
+
+# Dashboards viram ConfigMaps com o label lido pelo sidecar do Grafana.
+configMapGenerator:
+  - name: grafana-dashboard-golden-signals
+    files:
+      - dashboards/golden-signals.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+  - name: grafana-dashboard-slo-error-budget
+    files:
+      - dashboards/slo-error-budget.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+generatorOptions:
+  disableNameSuffixHash: false

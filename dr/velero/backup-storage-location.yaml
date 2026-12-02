@@ -1,0 +1,44 @@
+# Local de armazenamento dos backups do Velero.
+#
+# A região é DIFERENTE da região primária (us-east-1): o objetivo é sobreviver
+# à perda completa da região. O acesso é via IRSA (sem credenciais estáticas).
+#
+# Substitua REPLACE_BACKUP_BUCKET e REPLACE_KMS_KEY_ID antes de aplicar.
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata:
+  name: aws-secondary
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/component: dr
+spec:
+  provider: aws
+  default: true
+  objectStorage:
+    bucket: REPLACE_BACKUP_BUCKET
+    prefix: solidarytech
+  config:
+    region: us-west-2
+    s3ForcePathStyle: "false"
+    kmsKeyId: REPLACE_KMS_KEY_ID
+    serverSideEncryption: aws:kms
+  # accessMode ReadWrite permite que este cluster escreva e leia.
+  # Em um cluster apenas de restore, use ReadOnly.
+  accessMode: ReadWrite
+---
+# Local de snapshots de volumes EBS (PVCs).
+# Hoje a stack de observabilidade usa emptyDir (sem PVC), mas produção deve
+# usar PVCs com snapshots para preservar métricas/logs/traces.
+apiVersion: velero.io/v1
+kind: VolumeSnapshotLocation
+metadata:
+  name: aws-us-west-2
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/component: dr
+spec:
+  provider: aws
+  config:
+    region: us-west-2

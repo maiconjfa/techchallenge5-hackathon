@@ -1,0 +1,72 @@
+# Agendamentos de backup do Velero.
+#
+# - Diário: namespaces da aplicação e observabilidade, retenção 30 dias.
+# - Semanal: retenção maior (90 dias) para recuperação de configuração antiga.
+#
+# RPO de configuração: 24h (diário). O RPO dos dados transacionais é coberto
+# pelo PITR do RDS (15 min), não pelo Velero.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: solidarytech-daily
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/component: dr
+spec:
+  schedule: "0 2 * * *" # 02:00 UTC
+  template:
+    includedNamespaces:
+      - solidarytech-prod
+      - solidarytech-dev
+      - observability
+    excludedResources:
+      - events
+      - events.events.k8s.io
+      - pods
+      - pods/log
+      - replicasets.apps
+    storageLocation: aws-secondary
+    volumeSnapshotLocations:
+      - aws-us-west-2
+    ttl: 720h # 30 dias
+    # Ordem ajuda o restore a recriar dependências antes dos workloads.
+    orderedResources:
+      namespaces: solidarytech-prod,solidarytech-dev,observability
+      serviceaccounts: solidarytech-prod/donation-service,solidarytech-prod/donation-worker,solidarytech-prod/ngo-service,solidarytech-prod/volunteer-service
+      configmaps: solidarytech-prod,observability
+      secrets: solidarytech-prod,observability
+      services: solidarytech-prod,observability
+      deployments: solidarytech-prod,observability
+    metadata:
+      labels:
+        backup-type: scheduled
+        environment: production
+---
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: solidarytech-weekly
+  namespace: velero
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/component: dr
+spec:
+  schedule: "0 3 * * 0" # domingo 03:00 UTC
+  template:
+    includedNamespaces:
+      - solidarytech-prod
+    excludedResources:
+      - events
+      - events.events.k8s.io
+      - pods
+      - pods/log
+      - replicasets.apps
+    storageLocation: aws-secondary
+    volumeSnapshotLocations:
+      - aws-us-west-2
+    ttl: 2160h # 90 dias
+    metadata:
+      labels:
+        backup-type: weekly
+        environment: production

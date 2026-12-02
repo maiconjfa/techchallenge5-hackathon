@@ -1,0 +1,137 @@
+# Values do kube-prometheus-stack usados pelo ArgoCD.
+#
+# Segredos NAO ficam neste arquivo:
+#   kubectl create secret generic grafana-admin -n observability \
+#     --from-literal=admin-user=admin \
+#     --from-literal=admin-password='<senha-forte>'
+#
+# Notificacoes externas (Slack/e-mail) permanecem desabilitadas ate autorizacao:
+# o Alertmanager usa um receiver "null". Quando aprovado, troque o receiver
+# em alertmanager.config (ver docs/itsm.md).
+
+grafana:
+  enabled: true
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: false # dashboards/datasources sao provisionados via GitOps
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+      provider:
+        allowUiUpdates: true
+        foldersFromFilesStructure: false
+    datasources:
+      enabled: true
+      uid: prometheus
+      isDefaultDatasource: true
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          filterByTraceID: true
+          filterBySpanID: true
+        serviceMap:
+          datasourceUid: prometheus
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+prometheus:
+  prometheusSpec:
+    # Retencao de 30 dias para fechar o ciclo mensal do SLO/error budget.
+    retention: 30d
+    retentionSize: 20GB
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # Habilita receiver para o OTel Collector (metricas OTLP -> Prometheus).
+    enableRemoteWriteReceiver: true
+    # Descobre ServiceMonitors/PodMonitors/PrometheusRules de qualquer namespace.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}
+    ruleNamespaceSelector: {}
+    externalLabels:
+      cluster: solidarytech-prod
+      environment: prod
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 2Gi
+    # Sem PVC no hackathon (custo/velocidade). Em producao, use EBS gp3 com
+    # storageSpec e backup Velero (ver docs/dr.md).
+    storageSpec: {}
+
+alertmanager:
+  enabled: true
+  config:
+    global: {}
+    route:
+      receiver: "null"
+      group_by: ["alertname", "service"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+    receivers:
+      - name: "null"
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

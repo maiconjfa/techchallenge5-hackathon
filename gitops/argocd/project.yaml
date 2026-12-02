@@ -1,0 +1,49 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: solidarytech
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: solidarytech
+spec:
+  description: "Entregas GitOps da SolidaryTech (workloads, observabilidade e stack Prometheus)."
+  sourceRepos:
+    - https://github.com/maiconjfa/techchallenge5-hackathon.git
+    - https://prometheus-community.github.io/helm-charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: solidarytech-dev
+    - server: https://kubernetes.default.svc
+      namespace: solidarytech-prod
+    - server: https://kubernetes.default.svc
+      namespace: observability
+  # Recursos de cluster necessarios ao kube-prometheus-stack e aos namespaces
+  # dos overlays. Mantido explicito para reduzir o blast radius do AppProject.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: apiregistration.k8s.io
+      kind: APIService
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: monitoring.coreos.com
+      kind: Prometheus
+    - group: monitoring.coreos.com
+      kind: Alertmanager
+    - group: monitoring.coreos.com
+      kind: PrometheusAgent
+    - group: monitoring.coreos.com
+      kind: ThanosRuler
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"

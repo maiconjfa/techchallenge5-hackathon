@@ -1,0 +1,100 @@
+groups:
+  - name: solidarytech-slo
+    interval: 30s
+    rules:
+      # Disponibilidade por servico (SLI 1 do donation-service).
+      - record: solidarytech:http_requests:rate5m
+        expr: sum by (service) (rate(solidarytech_http_requests_total[5m]))
+
+      - record: solidarytech:http_errors:ratio5m
+        expr: |
+          sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum by (service) (rate(solidarytech_http_requests_total[5m])), 0.001)
+
+      - record: solidarytech:http_latency_p95_5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (service, le) (rate(solidarytech_http_request_duration_seconds_bucket[5m]))
+          )
+
+      # Error budget: 0,5% de indisponibilidade permitida (SLO 99,5%).
+      - record: solidarytech:slo_availability_target
+        expr: vector(0.995)
+
+      - record: solidarytech:error_budget_remaining_ratio
+        expr: |
+          clamp_min(
+            1 - (
+              sum(rate(solidarytech_http_requests_total{service="donation-service",status=~"5.."}[30d]))
+              /
+              clamp_min(sum(rate(solidarytech_http_requests_total{service="donation-service"}[30d])), 0.001)
+            ) / (1 - 0.995),
+            0
+          )
+
+  - name: solidarytech-alerts
+    rules:
+      - alert: SolidaryTechHighErrorRate
+        expr: solidarytech:http_errors:ratio5m > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: donation-service
+        annotations:
+          summary: "Taxa de erros 5xx acima de 5% em {{ $labels.service }}"
+          description: "Queima rapida do error budget. Verifique runbook docs/itsm/runbooks/donation-hot-path.md"
+
+      - alert: SolidaryTechHighLatency
+        expr: solidarytech:http_latency_p95_5m{service="donation-service"} > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          service: donation-service
+        annotations:
+          summary: "Latencia p95 acima de 500ms no donation-service"
+          description: "SLI de latencia violando o SLO. Verifique banco, SQS e saturacao."
+
+      - alert: SolidaryTechDonationOutboxBacklog
+        expr: donation_outbox_pending > 50
+        for: 10m
+        labels:
+          severity: warning
+          service: donation-service
+        annotations:
+          summary: "Backlog de outbox de doacoes acima de 50 eventos"
+          description: "Possivel indisponibilidade do SQS. Verifique conectividade e DLQ."
+
+      - alert: SolidaryTechWorkerErrors
+        expr: |
+          sum(rate(donation_worker_messages_total{result="error"}[5m]))
+          /
+          clamp_min(sum(rate(donation_worker_messages_total[5m])), 0.001) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+          service: donation-worker
+        annotations:
+          summary: "Worker de doacoes com mais de 5% de erros"
+          description: "Mensagens serao reentregues e podem cair na DLQ. Ver runbook dlq.md"
+
+      - alert: SolidaryTechDLQMessages
+        expr: increase(donation_dlq_messages_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: donation-worker
+        annotations:
+          summary: "Novas mensagens na DLQ de doacoes"
+          description: "Analise dead_letter_events e siga docs/itsm/runbooks/dlq.md"
+
+      - alert: SolidaryTechServiceDown
+        expr: up{job=~"ngo-service|donation-service|volunteer-service|donation-worker"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: "{{ $labels.job }}"
+        annotations:
+          summary: "Servico {{ $labels.job }} indisponivel para scrape"
+          description: "Verifique pods, readiness e eventos do cluster."
