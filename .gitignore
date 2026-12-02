@@ -45,3 +45,7 @@ terraform.rc
 donation-service/donation-service
 *.test
 *.exe
+
+# Artefatos locais da sessao do agente (nao versionar)
+sessao-opencode.json
+HANDOFF.md.bak

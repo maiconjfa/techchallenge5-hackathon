@@ -1,0 +1,211 @@
+# Ambiente local integrado da SolidaryTech (sem AWS).
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#   curl localhost:8081/health
+#
+# Para subir tambem a stack de observabilidade:
+#   docker compose --profile observability up -d --build
+
+name: solidarytech
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-solidarytech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-solidarytech}
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./local/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./ngo-service/db/init.sql:/seed/ngo.sql:ro
+      - ./donation-service/db/init.sql:/seed/donation.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: sqs,dynamodb
+      AWS_DEFAULT_REGION: us-east-1
+      DEBUG: "0"
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./local/localstack/init:/etc/localstack/init/ready.d:ro
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ngo-service:
+    build: ./ngo-service
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solidarytech}:${POSTGRES_PASSWORD:-solidarytech}@postgres:5432/ngo_db
+      OTEL_SERVICE_NAME: ngo-service
+      DEPLOYMENT_ENVIRONMENT: local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  donation-service:
+    build: ./donation-service
+    environment:
+      PORT: "8082"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solidarytech}:${POSTGRES_PASSWORD:-solidarytech}@postgres:5432/donation_db
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_SQS_URL: http://localstack:4566/000000000000/solidarytech-donations
+      OTEL_SERVICE_NAME: donation-service
+      DEPLOYMENT_ENVIRONMENT: local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OUTBOX_POLL_INTERVAL: 5s
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+
+  donation-worker:
+    build: ./donation-service
+    command: ["/usr/local/bin/donation-worker"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-solidarytech}:${POSTGRES_PASSWORD:-solidarytech}@postgres:5432/donation_db
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_SQS_URL: http://localstack:4566/000000000000/solidarytech-donations
+      AWS_SQS_DLQ_URL: http://localstack:4566/000000000000/solidarytech-donations-dlq
+      WORKER_PORT: "8090"
+      OTEL_SERVICE_NAME: donation-worker
+      DEPLOYMENT_ENVIRONMENT: local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8090/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+
+  volunteer-service:
+    build: ./volunteer-service
+    environment:
+      PORT: "8083"
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+      OTEL_SERVICE_NAME: volunteer-service
+      DEPLOYMENT_ENVIRONMENT: local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    ports:
+      - "8083:8083"
+    depends_on:
+      localstack:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/local/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-solidarytech}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/local/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:3.2.1
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./observability/local/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:2.6.1
+    command: -config.file=/etc/tempo/tempo.yml
+    volumes:
+      - ./observability/local/tempo/tempo-config.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3200:3200"
+    restart: unless-stopped
+
+  otel-collector:
+    profiles: ["observability"]
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/local/otel/collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - tempo
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  localstack-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  tempo-data:
