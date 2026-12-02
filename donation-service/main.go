@@ -3,41 +3,43 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
 	"time"
 
+	"donation-service/internal/event"
+	"donation-service/internal/obs"
+	"donation-service/internal/store"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	_ "github.com/jackc/pgx/v4/stdlib"
 	"github.com/joho/godotenv"
 )
 
-type Donation struct {
-	ID        int       `json:"id"`
-	NgoID     int       `json:"ngo_id"`
-	Amount    float64   `json:"amount"`
-	DonorName string    `json:"donor_name"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-type App struct {
-	DB          *sql.DB
-	SqsSvc      *sqs.Client
-	SqsQueueURL string
-}
-
 func main() {
 	_ = godotenv.Load()
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8082"
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	port := envString("PORT", "8082")
+	serviceName := envString("OTEL_SERVICE_NAME", "donation-service")
+
+	shutdownTracing, err := obs.InitTracing(ctx, serviceName)
+	if err != nil {
+		log.Printf("Tracing desativado: %v", err)
 	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(shutdownCtx)
+	}()
 
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -45,109 +47,114 @@ func main() {
 	}
 
 	db, err := sql.Open("pgx", dbURL)
-	if err != nil || db.Ping() != nil {
+	if err != nil {
+		log.Fatalf("Erro ao abrir conexao com o banco: %v", err)
+	}
+	db.SetMaxOpenConns(envInt("DB_MAX_OPEN_CONNS", 20))
+	db.SetMaxIdleConns(envInt("DB_MAX_IDLE_CONNS", 10))
+	db.SetConnMaxLifetime(30 * time.Minute)
+
+	pingCtx, cancelPing := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelPing()
+	if err := db.PingContext(pingCtx); err != nil {
 		log.Fatalf("Erro ao conectar ao banco de dados: %v", err)
 	}
 	log.Println("Conectado ao PostgreSQL (donation-service).")
 
-	var sqsSvc *sqs.Client
+	var publisher event.Publisher
 	queueURL := os.Getenv("AWS_SQS_URL")
-	region := os.Getenv("AWS_REGION")
-	if queueURL != "" && region != "" {
-		cfg, err := config.LoadDefaultConfig(context.Background(), config.WithRegion(region))
+	region := envString("AWS_REGION", "us-east-1")
+	if queueURL != "" {
+		cfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(region))
 		if err != nil {
 			log.Printf("Falha ao carregar a configuracao da AWS (SQS desativado): %v", err)
 		} else {
-			sqsSvc = sqs.NewFromConfig(cfg)
-			log.Println("Integração com AWS SQS ativada.")
+			sqsClient := sqs.NewFromConfig(cfg, endpointOption(os.Getenv("AWS_ENDPOINT_URL")))
+			publisher = event.NewSQSPublisher(sqsClient, queueURL)
+			log.Println("Integração com AWS SQS ativada (outbox).")
 		}
 	}
 
-	app := &App{DB: db, SqsSvc: sqsSvc, SqsQueueURL: queueURL}
+	app := NewApp(store.New(db), publisher)
+	app.MaxAttempts = envInt("OUTBOX_MAX_ATTEMPTS", 10)
+	app.OutboxBatch = envInt("OUTBOX_BATCH", 20)
+	app.PublishTimeout = envDuration("OUTBOX_PUBLISH_TIMEOUT", 3*time.Second)
+	app.OutboxClaimTTL = envDuration("OUTBOX_CLAIM_TTL", 2*time.Minute)
+
+	go app.RunOutboxPublisher(ctx, envDuration("OUTBOX_POLL_INTERVAL", 5*time.Second))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", app.HealthHandler)
+	mux.HandleFunc("/ready", app.ReadyHandler)
+	mux.HandleFunc("/metrics", obs.MetricsHandler)
 	mux.HandleFunc("/donations", app.DonationHandler)
 
-	log.Printf("donation-service rodando na porta %s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
-}
-
-func (a *App) HealthHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"status":"ok","service":"donation-service"}`))
-}
-
-func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-
-	if r.Method == http.MethodPost {
-		var d Donation
-		if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
-			http.Error(w, `{"error":"Payload inválido"}`, http.StatusBadRequest)
-			return
-		}
-
-		d.Status = "APPROVED" // Simulação de gateway de pagamento
-		err := a.DB.QueryRow(
-			"INSERT INTO donations (ngo_id, amount, donor_name, status) VALUES ($1, $2, $3, $4) RETURNING id, created_at",
-			d.NgoID, d.Amount, d.DonorName, d.Status,
-		).Scan(&d.ID, &d.CreatedAt)
-
-		if err != nil {
-			log.Printf("Erro ao salvar doação: %v", err)
-			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
-			return
-		}
-
-		if a.SqsSvc != nil {
-			go a.sendNotificationEvent(d)
-		}
-
-		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(d)
-		return
+	server := &http.Server{
+		Addr:              ":" + port,
+		Handler:           obs.Wrap(mux, serviceName),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
-	if r.Method == http.MethodGet {
-		rows, err := a.DB.Query("SELECT id, ngo_id, amount, donor_name, status, created_at FROM donations ORDER BY id DESC")
-		if err != nil {
-			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
-			return
+	go func() {
+		log.Printf("%s rodando na porta %s", serviceName, port)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Erro no servidor HTTP: %v", err)
 		}
-		defer func() { _ = rows.Close() }()
+	}()
 
-		donations := []Donation{}
-		for rows.Next() {
-			var d Donation
-			if err := rows.Scan(&d.ID, &d.NgoID, &d.Amount, &d.DonorName, &d.Status, &d.CreatedAt); err != nil {
-				log.Printf("Erro ao ler doação: %v", err)
-				http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
-				return
-			}
-			donations = append(donations, d)
-		}
-
-		_ = json.NewEncoder(w).Encode(donations)
-		return
+	<-ctx.Done()
+	log.Println("Encerrando donation-service...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Falha no shutdown: %v", err)
 	}
-
-	http.Error(w, `{"error":"Método não permitido"}`, http.StatusMethodNotAllowed)
+	if err := db.Close(); err != nil {
+		log.Printf("Falha ao fechar o banco: %v", err)
+	}
 }
 
-func (a *App) sendNotificationEvent(d Donation) {
-	body, err := json.Marshal(d)
+func envString(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
 	if err != nil {
-		log.Printf("Falha ao serializar o evento: %v", err)
-		return
+		log.Printf("Valor invalido para %s (%q); usando %d", key, value, fallback)
+		return fallback
 	}
+	return parsed
+}
 
-	_, err = a.SqsSvc.SendMessage(context.Background(), &sqs.SendMessageInput{
-		MessageBody: aws.String(string(body)),
-		QueueUrl:    aws.String(a.SqsQueueURL),
-	})
+func envDuration(key string, fallback time.Duration) time.Duration {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
 	if err != nil {
-		log.Printf("Falha ao despachar evento SQS: %v", err)
+		log.Printf("Valor invalido para %s (%q); usando %s", key, value, fallback)
+		return fallback
+	}
+	return parsed
+}
+
+// endpointOption permite apontar o SDK para LocalStack/emulador local.
+func endpointOption(endpoint string) func(*sqs.Options) {
+	return func(options *sqs.Options) {
+		if endpoint != "" {
+			options.BaseEndpoint = aws.String(endpoint)
+		}
 	}
 }
