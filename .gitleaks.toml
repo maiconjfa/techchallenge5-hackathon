@@ -1,0 +1,19 @@
+# Configuracao do Gitleaks para o repositorio SolidaryTech.
+# Mantem as regras padrao e libera apenas placeholders/credenciais ficticias
+# usadas no ambiente local e nos arquivos .env.example.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders e credenciais ficticias do ambiente local"
+paths = [
+  '''k8s/overlays/.*/secrets/.*\.env\.example''',
+  '''sessao-opencode\.json''',
+  '''docs/evidence/.*''',
+]
+regexes = [
+  '''REPLACE_[A-Z_]+''',
+  '''AWS_ACCESS_KEY_ID:\s*test''',
+  '''AWS_SECRET_ACCESS_KEY:\s*test''',
+  '''postgres://REPLACE_USER:REPLACE_PASSWORD''',
+]

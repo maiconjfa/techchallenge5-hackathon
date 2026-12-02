@@ -16,6 +16,8 @@ on:
     paths:
       - "terraform/**"
       - "k8s/**"
+      - "observability/**"
+      - "gitops/**"
       - ".tflint.hcl"
       - ".trivyignore"
       - ".github/workflows/infra-ci.yml"
@@ -24,6 +26,8 @@ on:
     paths:
       - "terraform/**"
       - "k8s/**"
+      - "observability/**"
+      - "gitops/**"
       - ".tflint.hcl"
       - ".trivyignore"
       - ".github/workflows/infra-ci.yml"
@@ -162,11 +166,19 @@ jobs:
           echo "dev:  $(grep -c '^kind:' /tmp/k8s-dev.yaml) recursos"
           echo "prod: $(grep -c '^kind:' /tmp/k8s-prod.yaml) recursos"
 
+      - name: Build da observabilidade e do GitOps
+        run: |
+          set -euo pipefail
+          kustomize build observability > /tmp/observability.yaml
+          kustomize build gitops/argocd/apps > /tmp/gitops-apps.yaml
+          echo "observability: $(grep -c '^kind:' /tmp/observability.yaml) recursos"
+          echo "gitops:        $(grep -c '^kind:' /tmp/gitops-apps.yaml) recursos"
+
       - name: kubeconform (schemas Kubernetes)
         run: |
           kubeconform -strict -summary -ignore-missing-schemas \
             -kubernetes-version "${KUBERNETES_VERSION}" \
-            /tmp/k8s-dev.yaml /tmp/k8s-prod.yaml
+            /tmp/k8s-dev.yaml /tmp/k8s-prod.yaml /tmp/observability.yaml /tmp/gitops-apps.yaml
 
       - name: Trivy config - relatorio completo (visibilidade)
         uses: aquasecurity/trivy-action@v0.36.0

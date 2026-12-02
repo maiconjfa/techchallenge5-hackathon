@@ -17,6 +17,7 @@ um workflow central (`_ci-reusable.yml`) e um workflow por serviço (`*-ci.yml`)
     ├── donation-ci.yml   # Wrapper do donation-service (Go)
     ├── volunteer-ci.yml  # Wrapper do volunteer-service (Python/Flask)
     ├── infra-ci.yml      # Terraform (fmt/validate/tflint/Trivy) + Kustomize/kubeconform
+    ├── devsecops.yml     # Gitleaks + compose + dashboards + Kustomize + actionlint
     └── README.md         # Este arquivo
 ```
 
@@ -141,8 +142,9 @@ Após o push da imagem, o job `update-gitops`:
 3. Faz `git pull --rebase` e `git push`.
 
 O commit no diretório `k8s/` dispara o `infra-ci.yml`, que valida os manifestos
-(kustomize build + kubeconform + Trivy). A sincronização com o cluster fica a
-cargo do ArgoCD/FluxCD (próxima etapa) — o pipeline **não** executa `kubectl apply`.
+(kustomize build + kubeconform + Trivy). A sincronização com o cluster é feita pelo
+**ArgoCD** (`gitops/argocd/root-app.yaml`, app-of-apps com sync waves e `selfHeal`/`prune`);
+o pipeline **não** executa `kubectl apply`.
 
 > **Pré-requisitos:** em **Settings → Actions → General → Workflow permissions**,
 > selecione **Read and write permissions**. Se a `main` tiver branch protection,
@@ -164,6 +166,20 @@ O provisionamento continua manual (`terraform plan` → revisão → `apply`).
 
 ---
 
+## 🔐 DevSecOps (`devsecops.yml`)
+
+Dispara em mudanças de código, manifests, dashboards, compose e workflows. Não precisa de
+credenciais AWS:
+
+- **Gitleaks** (`8.30.1`) — bloqueia segredos versionados, com `.gitleaks.toml`.
+- **`docker compose config`** — valida o compose local e os perfis.
+- **JSON dos dashboards** — garante que `observability/dashboards/*.json` são JSON válido.
+- **Kustomize** — renderiza `k8s/overlays/dev`, `k8s/overlays/prod`, `observability` e
+  `gitops/argocd/apps`, com secrets de exemplo, e roda **kubeconform** (`0.8.0`).
+- **actionlint** (`1.7.12`) — valida todos os workflows.
+
+---
+
 ## ✅ Validação local (sem GitHub)
 
 ```bash
@@ -182,6 +198,10 @@ go build ./... && go vet ./... && go test -v -cover ./...
 # Segurança
 trivy fs --scanners vuln,secret --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 ngo-service
 trivy config --severity CRITICAL --exit-code 1 --ignorefile .trivyignore terraform
+gitleaks detect --source . --no-banner
+
+# Stack local
+docker compose config > /dev/null
 
 # Workflows
 actionlint
