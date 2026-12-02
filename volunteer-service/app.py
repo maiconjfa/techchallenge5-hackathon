@@ -1,18 +1,27 @@
 import os
 import sys
+
+os.environ.setdefault("OTEL_SERVICE_NAME", "volunteer-service")
+
 import uuid
 import time
 import logging
 import boto3
+from boto3.dynamodb.conditions import Attr, Key
+from botocore.exceptions import ClientError
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+import observability as telemetry
+
+telemetry.configure_logging()
 log = logging.getLogger(__name__)
 
 load_dotenv()
 
 app = Flask(__name__)
+telemetry.init_tracing(app)
+telemetry.register_metrics(app)
 
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 DYNAMODB_TABLE = os.getenv("AWS_DYNAMODB_TABLE")
@@ -22,7 +31,11 @@ if not DYNAMODB_TABLE:
     sys.exit(1)
 
 try:
-    dynamodb = boto3.resource("dynamodb", region_name=AWS_REGION)
+    dynamodb = boto3.resource(
+        "dynamodb",
+        region_name=AWS_REGION,
+        endpoint_url=os.getenv("AWS_ENDPOINT_URL") or None,
+    )
     table = dynamodb.Table(DYNAMODB_TABLE)
     log.info(f"Conectado à tabela DynamoDB: {DYNAMODB_TABLE}")
 except Exception as e:
@@ -32,6 +45,15 @@ except Exception as e:
 @app.route('/health')
 def health():
     return jsonify({"status": "ok", "service": "volunteer-service"})
+
+@app.route('/ready')
+def ready():
+    try:
+        dynamodb.meta.client.describe_table(TableName=DYNAMODB_TABLE)
+        return jsonify({"status": "ready", "service": "volunteer-service"}), 200
+    except Exception as e:
+        log.error(f"Readiness falhou: {e}")
+        return jsonify({"status": "unavailable", "service": "volunteer-service"}), 503
 
 @app.route('/volunteers', methods=['POST'])
 def register_volunteer():
@@ -58,11 +80,21 @@ def register_volunteer():
 @app.route('/volunteers/<int:ngo_id>', methods=['GET'])
 def get_volunteers_by_ngo(ngo_id):
     try:
-        # Nota para avaliação dos alunos: Operação Scan simplificada para fins de desenvolvimento.
-        # Em cenários complexos de produção, índices globais secundários (GSI) seriam exigidos.
-        response = table.scan(
-            FilterExpression=boto3.dynamodb.conditions.Attr('ngo_id').eq(ngo_id)
-        )
+        try:
+            # Consulta pelo GSI ngo_id-index (criado no Terraform/init local).
+            response = table.query(
+                IndexName='ngo_id-index',
+                KeyConditionExpression=Key('ngo_id').eq(ngo_id)
+            )
+        except ClientError as exc:
+            code = exc.response.get('Error', {}).get('Code')
+            if code != 'ValidationException':
+                raise
+            # Compatibilidade com tabelas antigas sem o GSI.
+            log.warning("GSI ngo_id-index indisponivel; usando Scan (fallback).")
+            response = table.scan(
+                FilterExpression=Attr('ngo_id').eq(ngo_id)
+            )
         return jsonify(response.get('Items', [])), 200
     except Exception as e:
         log.error(f"Erro ao buscar dados no DynamoDB: {e}")

@@ -1,5 +1,8 @@
 import os
 import sys
+
+os.environ.setdefault("OTEL_SERVICE_NAME", "ngo-service")
+
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from psycopg2.pool import SimpleConnectionPool
@@ -7,12 +10,16 @@ from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 import logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+import observability as telemetry
+
+telemetry.configure_logging()
 log = logging.getLogger(__name__)
 
 load_dotenv()
 
 app = Flask(__name__)
+telemetry.init_tracing(app)
+telemetry.register_metrics(app)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
@@ -29,6 +36,21 @@ except Exception as e:
 @app.route('/health')
 def health():
     return jsonify({"status": "ok", "service": "ngo-service"})
+
+@app.route('/ready')
+def ready():
+    conn = None
+    try:
+        conn = pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return jsonify({"status": "ready", "service": "ngo-service"}), 200
+    except Exception as e:
+        log.error(f"Readiness falhou: {e}")
+        return jsonify({"status": "unavailable", "service": "ngo-service"}), 503
+    finally:
+        if conn is not None:
+            pool.putconn(conn)
 
 @app.route('/ngos', methods=['POST'])
 def create_ngo():

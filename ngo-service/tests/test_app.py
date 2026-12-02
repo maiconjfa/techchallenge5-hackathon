@@ -81,3 +81,28 @@ def test_list_ngos_returns_500_on_database_error(client, db_connection):
 
     assert response.status_code == 500
     assert response.get_json()["error"] == "Erro interno"
+
+
+def test_metrics_endpoint_exposes_prometheus_metrics(client):
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert b"solidarytech_http_requests_total" in response.data
+    assert b"ngo-service" in response.data
+
+
+def test_ready_returns_200_when_database_responds(client, db_connection):
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ready", "service": "ngo-service"}
+
+
+def test_ready_returns_503_when_database_fails(client, db_connection):
+    _, cursor = db_connection
+    cursor.execute.side_effect = RuntimeError("banco indisponivel")
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "unavailable"

@@ -33,8 +33,11 @@ def app_module():
 
 @pytest.fixture(autouse=True)
 def reset_table(app_module):
-    """Limpa chamadas registradas na tabela entre os testes."""
+    """Limpa chamadas e efeitos colaterais registrados na tabela."""
     app_module.table.reset_mock()
+    for method in (app_module.table.query, app_module.table.scan, app_module.table.put_item):
+        method.reset_mock()
+        method.side_effect = None
 
 
 @pytest.fixture()
