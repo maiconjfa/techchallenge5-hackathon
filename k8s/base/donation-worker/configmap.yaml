@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: donation-worker-config
+  labels:
+    app.kubernetes.io/name: donation-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/managed-by: kustomize
+data:
+  WORKER_PORT: "8090"
+  AWS_REGION: us-east-1
+  # Substitua pelo endpoint real das filas criadas pelo Terraform.
+  AWS_SQS_URL: https://sqs.us-east-1.amazonaws.com/000000000000/solidarytech-donations
+  AWS_SQS_DLQ_URL: https://sqs.us-east-1.amazonaws.com/000000000000/solidarytech-donations-dlq
+  WORKER_MAX_MESSAGES: "10"
+  WORKER_WAIT_SECONDS: "20"
+  OTEL_SERVICE_NAME: donation-worker
+  DEPLOYMENT_ENVIRONMENT: production
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
+  # A DATABASE_URL fica no Secret donation-service-secrets.

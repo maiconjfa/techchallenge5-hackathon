@@ -1,0 +1,7 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: donation-worker
+spec:
+  # Duas replicas em producao: o PDB exige 1 disponivel e permite drenar nos.
+  replicas: 2

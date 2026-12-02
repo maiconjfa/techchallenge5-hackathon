@@ -1,15 +1,18 @@
 # ☸️ Kubernetes — SolidaryTech (EKS)
 
-Manifestos dos 3 microsserviços organizados com **Kustomize**:
+Manifestos dos 3 microsserviços **e do worker do hot path** organizados com **Kustomize**:
 
-- `base/` — Deployments, Services, ConfigMaps, ServiceAccounts, HPA, PDB, Ingress e NetworkPolicies.
-- `overlays/dev/` — namespace `solidarytech-dev`, 1 réplica por serviço, HTTP, imagens `:dev`.
+- `base/` — Deployments, Services, ConfigMaps, ServiceAccounts, HPA, PDB, Ingress,
+  NetworkPolicies, worker do `donation-service` e ServiceMonitors.
+- `overlays/dev/` — namespace `solidarytech-dev`, 1 réplica por serviço, HTTP, imagens `:dev`,
+  IRSA do worker.
 - `overlays/prod/` — namespace `solidarytech-prod`, HA mínima, HTTPS no ALB, imagens versionadas.
 
 Os bancos e a mensageria **não sobem no cluster**: os serviços apontam para RDS, DynamoDB e SQS
 externos, conforme a arquitetura da fase 5. Enquanto a infra AWS não existir, os pods de
-`ngo-service` e `donation-service` vão reiniciar (o código faz conexão/ping no startup), e o
-`volunteer-service` responderá `/health` mas falhará nas rotas que usam DynamoDB.
+`ngo-service`, `donation-service` e `donation-worker` vão reiniciar (o código faz conexão/ping no
+startup e o `/ready` reprova), e o `volunteer-service` responderá `/health` mas o `/ready`
+retornará 503 nas rotas que usam DynamoDB.
 
 ---
 
@@ -23,20 +26,22 @@ k8s/
 │   ├── networkpolicy.yaml           # default-deny + allow por serviço
 │   ├── ngo-service/
 │   │   ├── configmap.yaml           # PORT
-│   │   ├── deployment.yaml
+│   │   ├── deployment.yaml          # probes /health e /ready
 │   │   ├── hpa.yaml
 │   │   ├── pdb.yaml
 │   │   ├── service.yaml
 │   │   └── serviceaccount.yaml
 │   ├── donation-service/            # idem + AWS_REGION/AWS_SQS_URL
-│   └── volunteer-service/           # idem + AWS_REGION/AWS_DYNAMODB_TABLE
+│   ├── donation-worker/             # Deployment, Service :8090, SA, ConfigMap, HPA, PDB
+│   ├── volunteer-service/           # idem + AWS_REGION/AWS_DYNAMODB_TABLE
+│   └── monitoring/                  # ServiceMonitors + NetworkPolicy de scrape
 └── overlays/
     ├── dev/
     │   ├── kustomization.yaml
     │   ├── namespace.yaml
-    │   ├── patches/                 # replicas, HPA, IRSA, Ingress
+    │   ├── patches/                 # replicas, HPA, IRSA (inclui worker), Ingress
     │   └── secrets/*.env.example    # DATABASE_URL (copiar e preencher)
-    └── prod/                        # idem + HTTPS, PDB e resources
+    └── prod/                        # idem + HTTPS, PDB, resources e IRSA do worker
 ```
 
 ---
@@ -50,16 +55,19 @@ k8s/
 | Subnets públicas com `kubernetes.io/role/elb=1` | ALB `internet-facing` |
 | [metrics-server](https://github.com/kubernetes-sigs/metrics-server) | HPA de CPU |
 | VPC CNI com Network Policy (opcional) | aplicar as NetworkPolicies |
-| IAM Roles para os ServiceAccounts | `donation-service` (SQS) e `volunteer-service` (DynamoDB) |
+| IAM Roles para os ServiceAccounts | `donation-service`, `donation-worker` (SQS) e `volunteer-service` (DynamoDB) |
 | Repositórios ECR | `solidarytech/ngo-service`, `solidarytech/donation-service`, `solidarytech/volunteer-service` |
+| ArgoCD (opcional) | aplicar `gitops/argocd/` em vez de `kubectl apply -k` |
 
-O cluster **não** foi provisionado por este repositório ainda. Nenhum recurso AWS é criado
-pelos manifestos.
+A infraestrutura é criada por `terraform/` (VPC, EKS, RDS, SQS, DynamoDB, ECR e IRSA). Os
+manifests não criam recursos AWS; eles apenas consomem os outputs.
 
 ### Permissões IAM esperadas (IRSA)
 
-- `donation-service`: `sqs:SendMessage` na fila `solidarytech-donations`.
-- `volunteer-service`: `dynamodb:PutItem`, `dynamodb:Scan` na tabela `SolidaryTechVolunteers`.
+- `donation-service` e `donation-worker`: `sqs:SendMessage`/`ReceiveMessage`/`DeleteMessage` na
+  fila `solidarytech-donations` e na DLQ.
+- `volunteer-service`: `dynamodb:PutItem`, `dynamodb:Query` (GSI `ngo_id-index`) e fallback
+  `dynamodb:Scan` na tabela `SolidaryTechVolunteers`.
 - `ngo-service`: nenhuma permissão AWS (apenas RDS via `DATABASE_URL`).
 
 Os pods **não** usam `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`. As credenciais vêm do token
@@ -84,7 +92,9 @@ docker build -t "$REGISTRY/solidarytech/donation-service:v1.0.0" donation-servic
 docker push "$REGISTRY/solidarytech/donation-service:v1.0.0"
 ```
 
-Os repositórios ECR precisam existir antes do push (Terraform futuro). Em EKS, o pull do ECR
+A mesma imagem do `donation-service` contém o binário do worker; o Deployment do
+`donation-worker` a referencia e define `command: ["/usr/local/bin/donation-worker"]`.
+Os repositórios ECR são criados pelo Terraform (`terraform/ecr.tf`). Em EKS, o pull do ECR
 funciona pelo IAM do node group (ou Pod Identity); não há `imagePullSecrets` nos manifestos.
 
 ---
@@ -144,6 +154,7 @@ kubectl apply -k k8s/overlays/dev
 kubectl -n solidarytech-dev get pods,svc,ingress,hpa,pdb -w
 kubectl -n solidarytech-dev rollout status deploy/ngo-service
 kubectl -n solidarytech-dev rollout status deploy/donation-service
+kubectl -n solidarytech-dev rollout status deploy/donation-worker
 kubectl -n solidarytech-dev rollout status deploy/volunteer-service
 ```
 
@@ -173,7 +184,9 @@ kubectl delete -k k8s/overlays/dev
 ## 🛡️ Decisões de SRE / resiliência
 
 - **RollingUpdate** com `maxUnavailable: 0` e `maxSurge: 1`: nenhum pod é derrubado antes do novo ficar Ready.
-- **Probes** de startup/readiness/liveness em `/health`. A probe é *shallow* (não valida RDS/SQS/DynamoDB): evita cascata de reinícios quando a dependência oscila.
+- **Probes** de startup/liveness em `/health` (shallow) e readiness em `/ready`, que valida a
+  dependência (RDS/SQS/DynamoDB). Assim o tráfego só chega ao pod quando ele consegue atender,
+  mas uma oscilação de dependência não provoca reinício em cascata.
 - **preStop sleep 5s** + `terminationGracePeriodSeconds: 30`: dá tempo do ALB desregistrar o pod.
 - **PDB**: `minAvailable: 1` (2 no `donation-service` em prod) protege drenagens de node. Em dev, com 1 réplica, o PDB é trocado por `maxUnavailable: 1` para não travar manutenções.
 - **topologySpreadConstraints** por zona e por nó: reduz blast radius de falha de AZ.
@@ -192,35 +205,45 @@ kubectl delete -k k8s/overlays/dev
 
 ---
 
-## 🔭 Observabilidade (próxima etapa)
+## 🔭 Observabilidade
 
-As aplicações ainda **não expõem** endpoint de métricas (`/metrics`). Por isso não há
-`ServiceMonitor`/anotações de scrape. Quando instrumentar com OpenTelemetry/Prometheus:
+Os 4 componentes expõem `/metrics` no padrão Prometheus, logs JSON com `trace_id` e tracing OTLP.
+O kube-prometheus-stack é instalado via ArgoCD (multi-source) e os alvos são declarados em
+`k8s/base/monitoring/servicemonitors.yaml`:
 
-1. adicione o exporter no serviço;
-2. crie um `ServiceMonitor` (se houver Prometheus Operator) ou anote o pod com
-   `prometheus.io/scrape: "true"`;
-3. exponha SLIs de latência/erro/taxa por rota e conecte aos SLOs.
+| ServiceMonitor | Alvo |
+|---|---|
+| `ngo-service` | `ngo-service:8081/metrics` |
+| `donation-service` | `donation-service:8082/metrics` |
+| `donation-worker` | `donation-worker:8090/metrics` |
+| `volunteer-service` | `volunteer-service:8083/metrics` |
+
+A NetworkPolicy de `k8s/base/monitoring/networkpolicy.yaml` libera o scrape do namespace de
+observabilidade. Dashboards e alertas (SLI/SLO, outbox, DLQ) ficam em `observability/`.
+No ambiente local, use `docker compose --profile observability up`.
 
 ## 🔄 GitOps
 
-Os overlays foram pensados para ArgoCD/Flux: a imagem é definida apenas em
-`kustomization.yaml > images`, e o restante é declarativo. Flux pode atualizar a tag com
-`flux set image`; ArgoCD Image Updater funciona sem mudanças estruturais.
+O deploy é feito por **ArgoCD**, não por `kubectl apply` no CI:
 
-O pipeline de CI/CD (`.github/workflows/_ci-reusable.yml`) já faz a parte de **build e
-atualização do GitOps**: após o push da imagem no ECR, ele atualiza `images.newName`/`newTag`
-do serviço em `k8s/overlays/prod/kustomization.yaml` e commita a mudança. A sincronização
-com o cluster (aplicar o manifesto) fica a cargo de ArgoCD/Flux — o workflow não executa
-`kubectl apply`.
+- `gitops/argocd/root-app.yaml` — app-of-apps com sync waves (10 observabilidade de cluster,
+  20 stack de observabilidade, 30 aplicações dev/prod).
+- `gitops/argocd/apps/` — Applications de `kube-prometheus-stack`, `observability`,
+  `k8s/overlays/dev` e `k8s/overlays/prod`.
+- `selfHeal: true` e `prune: true` corrigem divergências manuais.
+
+O pipeline de CI/CD (`.github/workflows/_ci-reusable.yml`) faz a parte de **build e atualização
+do GitOps**: após o push da imagem no ECR, ele atualiza `images.newName`/`newTag` do serviço em
+`k8s/overlays/prod/kustomization.yaml` e commita. O ArgoCD detecta o commit e sincroniza.
 
 ---
 
 ## ⚠️ Limitações conhecidas
 
-- Sem a infra AWS provisionada, `ngo-service` e `donation-service` entram em `CrashLoopBackOff`
-  por não conectarem ao PostgreSQL. É o comportamento esperado do código atual.
-- O `/health` não valida dependências; readiness verde não garante RDS/DynamoDB acessíveis.
+- Sem a infra AWS provisionada, `ngo-service`, `donation-service` e `donation-worker` entram em
+  `CrashLoopBackOff` por não conectarem ao PostgreSQL/SQS. É o comportamento esperado até o
+  `terraform apply`.
+- O `/health` é shallow; o `/ready` é quem valida dependências e é usado no tráfego.
 - O Ingress usa um único `healthcheck-path` (`/health`) para os 3 target groups — válido porque
   todos os serviços expõem a rota.
 - As NetworkPolicies exigem VPC CNI com suporte habilitado; sem isso os objetos são aceitos e

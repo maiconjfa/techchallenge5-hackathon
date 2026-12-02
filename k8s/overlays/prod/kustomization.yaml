@@ -50,7 +50,9 @@ patches:
   - path: patches/hpa-volunteer.yaml
   - path: patches/pdb-donation.yaml
   - path: patches/resources-donation.yaml
+  - path: patches/replicas-worker.yaml
   - path: patches/irsa-donation.yaml
+  - path: patches/irsa-worker.yaml
   - path: patches/irsa-volunteer.yaml
   - path: patches/ingress.yaml
     target:

@@ -24,6 +24,13 @@ resources:
   - donation-service/hpa.yaml
   - donation-service/pdb.yaml
 
+  - donation-worker/serviceaccount.yaml
+  - donation-worker/configmap.yaml
+  - donation-worker/deployment.yaml
+  - donation-worker/service.yaml
+  - donation-worker/hpa.yaml
+  - donation-worker/pdb.yaml
+
   - volunteer-service/serviceaccount.yaml
   - volunteer-service/configmap.yaml
   - volunteer-service/deployment.yaml
@@ -33,3 +40,7 @@ resources:
 
   - ingress.yaml
   - networkpolicy.yaml
+
+  # ServiceMonitors (Prometheus Operator) e permissao de scrape.
+  - monitoring/servicemonitors.yaml
+  - monitoring/networkpolicy.yaml

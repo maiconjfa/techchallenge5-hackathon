@@ -12,3 +12,6 @@ data:
   AWS_REGION: us-east-1
   # Tabela DynamoDB provisionada fora do cluster (Terraform).
   AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+  OTEL_SERVICE_NAME: volunteer-service
+  DEPLOYMENT_ENVIRONMENT: production
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318

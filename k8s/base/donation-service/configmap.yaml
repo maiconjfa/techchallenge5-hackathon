@@ -12,4 +12,13 @@ data:
   AWS_REGION: us-east-1
   # Substitua pelo endpoint real da fila SQS criada pelo Terraform/provisionamento.
   AWS_SQS_URL: https://sqs.us-east-1.amazonaws.com/000000000000/solidarytech-donations
+  # Parametros do outbox transacional (retry com backoff exponencial).
+  OUTBOX_MAX_ATTEMPTS: "10"
+  OUTBOX_BATCH: "20"
+  OUTBOX_POLL_INTERVAL: 5s
+  OUTBOX_PUBLISH_TIMEOUT: 3s
+  OUTBOX_CLAIM_TTL: 2m
+  OTEL_SERVICE_NAME: donation-service
+  DEPLOYMENT_ENVIRONMENT: production
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
   # A DATABASE_URL (com usuario/senha) fica no Secret donation-service-secrets.

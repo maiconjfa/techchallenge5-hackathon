@@ -80,7 +80,17 @@ patches:
       - op: add
         path: /spec/maxUnavailable
         value: 1
+  - target:
+      kind: PodDisruptionBudget
+      name: donation-worker
+    patch: |-
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
   - path: patches/irsa-donation.yaml
+  - path: patches/irsa-worker.yaml
   - path: patches/irsa-volunteer.yaml
   - path: patches/ingress.yaml
     target:

@@ -1,0 +1,84 @@
+# ServiceMonitors do Prometheus Operator (kube-prometheus-stack).
+#
+# O label "release: kube-prometheus-stack" faz os ServiceMonitors serem
+# descobertos pela instalacao gerenciada pelo ArgoCD em gitops/argocd.
+# Ajuste o label se o release do Helm tiver outro nome.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ngo-service
+  labels:
+    app.kubernetes.io/name: ngo-service
+    app.kubernetes.io/part-of: solidarytech
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: ["solidarytech-prod", "solidarytech-dev"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ngo-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: donation-service
+  labels:
+    app.kubernetes.io/name: donation-service
+    app.kubernetes.io/part-of: solidarytech
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: ["solidarytech-prod", "solidarytech-dev"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: donation-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: volunteer-service
+  labels:
+    app.kubernetes.io/name: volunteer-service
+    app.kubernetes.io/part-of: solidarytech
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: ["solidarytech-prod", "solidarytech-dev"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: volunteer-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: donation-worker
+  labels:
+    app.kubernetes.io/name: donation-worker
+    app.kubernetes.io/part-of: solidarytech
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames: ["solidarytech-prod", "solidarytech-dev"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: donation-worker
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s

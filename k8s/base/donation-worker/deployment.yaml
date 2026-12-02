@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: donation-worker
+  labels:
+    app.kubernetes.io/name: donation-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: solidarytech
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  # O worker consome SQS em paralelo; o HPA ajusta a quantidade pelo CPU.
+  # Evolucao recomendada: KEDA com scaler de profundidade da fila.
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: donation-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: donation-worker
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/part-of: solidarytech
+    spec:
+      serviceAccountName: donation-worker
+      # Token projetado para IRSA (consumo de SQS e DLQ).
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: donation-worker
+      containers:
+        - name: donation-worker
+          # Mesma imagem do donation-service (multistage): o binario do worker
+          # e iniciado pelo command abaixo.
+          image: donation-service:latest
+          imagePullPolicy: Always
+          command: ["/usr/local/bin/donation-worker"]
+          ports:
+            - name: http
+              containerPort: 8090
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: donation-worker-config
+            # Mesmo banco do donation-service (DATABASE_URL).
+            - secretRef:
+                name: donation-service-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
