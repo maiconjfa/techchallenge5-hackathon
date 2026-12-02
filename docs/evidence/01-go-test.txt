@@ -1,0 +1,14 @@
+# gofmt -l .
+
+# go vet ./...
+
+# go test -count=1 -cover .
+ok  	donation-service	0.017s	coverage: 42.0% of statements
+
+# go test -count=1 -cover ./worker
+ok  	donation-service/worker	0.025s	coverage: 27.7% of statements
+
+# go test -count=1 ./internal/...
+?   	donation-service/internal/event	[no test files]
+?   	donation-service/internal/obs	[no test files]
+?   	donation-service/internal/store	[no test files]

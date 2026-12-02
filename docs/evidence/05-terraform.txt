@@ -1,0 +1,10 @@
+# terraform fmt -check -recursive
+fmt_exit=0
+
+# terraform validate
+[32m[1mSuccess![0m The configuration is valid.
+[0m
+validate_exit=0
+
+# tflint
+tflint_exit=0

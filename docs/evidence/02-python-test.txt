@@ -1,0 +1,8 @@
+# pytest ngo-service
+..........                                                               [100%]
+
+# pytest volunteer-service
+..........                                                               [100%]
+
+# py_compile
+OK

@@ -1,0 +1,15 @@
+# kubectl kustomize k8s/overlays/dev
+dev_resources=37
+
+# kubectl kustomize k8s/overlays/prod
+prod_resources=37
+
+# kubectl kustomize observability
+observability_resources=14
+
+# kubectl kustomize gitops/argocd/apps
+gitops_resources=4
+
+# kubeconform -strict (CRDs externos ignorados)
+Summary: 92 resources found parsing stdin - Valid: 78, Invalid: 0, Errors: 0, Skipped: 14
+kubeconform_exit=0

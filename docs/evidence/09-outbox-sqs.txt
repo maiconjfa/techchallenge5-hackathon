@@ -1,0 +1,44 @@
+# donation_outbox
+ id | donation_id | status | attempts | sent 
+----+-------------+--------+----------+------
+  1 |           1 | SENT   |        0 | t
+(1 row)
+
+
+# processed_events (idempotencia do worker)
+  event_id  |         processed_at          
+------------+-------------------------------
+ donation-1 | 2026-12-02 02:06:37.113039+00
+(1 row)
+
+
+# dead_letter_events
+ total 
+-------
+     0
+(1 row)
+
+
+# SQS fila principal
+{
+    "Attributes": {
+        "ApproximateNumberOfMessages": "0",
+        "ApproximateNumberOfMessagesNotVisible": "0"
+    }
+}
+
+# SQS DLQ
+{
+    "Attributes": {
+        "ApproximateNumberOfMessages": "0"
+    }
+}
+
+# metricas Prometheus expostas
+donation_outbox_pending 0
+donation_outbox_published_total{result="success"} 1
+
+# metricas HTTP
+solidarytech_http_requests_total{method="GET",route="unknown",service="donation-service",status="200"} 55
+solidarytech_http_requests_total{method="POST",route="unknown",service="donation-service",status="200"} 1
+solidarytech_http_requests_total{method="POST",route="unknown",service="donation-service",status="201"} 1

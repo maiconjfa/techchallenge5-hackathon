@@ -1,0 +1,28 @@
+# Trivy image (CRITICAL) — aquasec/trivy:0.58.1
+
+## solidarytech-donation-service
+
+solidarytech-donation-service:latest (alpine 3.20.10)
+=====================================================
+Total: 0 (CRITICAL: 0)
+
+
+## solidarytech-ngo-service
+
+solidarytech-ngo-service:latest (debian 13.8)
+=============================================
+Total: 0 (CRITICAL: 0)
+
+
+## solidarytech-volunteer-service
+
+solidarytech-volunteer-service:latest (debian 13.8)
+===================================================
+Total: 0 (CRITICAL: 0)
+
+
+# Gitleaks
+[90m11:19PM[0m [32mINF[0m [1m3 commits scanned.[0m
+[90m11:19PM[0m [32mINF[0m [1mscanned ~193255 bytes (193.26 KB) in 221ms[0m
+[90m11:19PM[0m [32mINF[0m [1mno leaks found[0m
+gitleaks_exit=0

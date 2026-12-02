@@ -1,0 +1,22 @@
+# 3. Build das imagens — tamanhos reais (docker compose images)
+
+CONTAINER                          REPOSITORY                             TAG                 IMAGE ID            SIZE
+solidarytech-donation-service-1    solidarytech-donation-service          latest              ebc2f9b1b4fc        54MB
+solidarytech-donation-worker-1     solidarytech-donation-worker           latest              6d2bfa0011d7        54MB
+solidarytech-grafana-1             grafana/grafana                        11.3.0              761b48cb57a0        485MB
+solidarytech-localstack-1          localstack/localstack                  3.8                 fdd514bd493f        1.26GB
+solidarytech-loki-1                grafana/loki                           3.2.1               e8856499902a        115MB
+solidarytech-ngo-service-1         solidarytech-ngo-service               latest              d50842466d85        184MB
+solidarytech-otel-collector-1      otel/opentelemetry-collector-contrib   0.115.1             07b2a781af35        277MB
+solidarytech-postgres-1            postgres                               16-alpine           667495ca2ac3        276MB
+solidarytech-prometheus-1          prom/prometheus                        v2.55.1             899b369f202e        290MB
+solidarytech-tempo-1               grafana/tempo                          2.6.1               5e6726c97341        116MB
+solidarytech-volunteer-service-1   solidarytech-volunteer-service         latest              66db2391658a        194MB
+
+# docker image inspect (usuario e entrypoint)
+## solidarytech-donation-service
+User=app Entrypoint=null Cmd=["/usr/local/bin/donation-service"] Size=54022848
+## solidarytech-ngo-service
+User=app Entrypoint=null Cmd=["gunicorn","--bind","0.0.0.0:8081","app:app"] Size=183782974
+## solidarytech-volunteer-service
+User=app Entrypoint=null Cmd=["gunicorn","--bind","0.0.0.0:8083","app:app"] Size=194443517

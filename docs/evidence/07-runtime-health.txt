@@ -1,0 +1,31 @@
+# docker compose ps
+NAME                               IMAGE                                          COMMAND                  SERVICE             CREATED          STATUS                    PORTS
+solidarytech-donation-service-1    solidarytech-donation-service                  "/usr/local/bin/dona…"   donation-service    10 minutes ago   Up 9 minutes (healthy)    0.0.0.0:8082->8082/tcp, [::]:8082->8082/tcp, 8090/tcp
+solidarytech-donation-worker-1     solidarytech-donation-worker                   "/usr/local/bin/dona…"   donation-worker     10 minutes ago   Up 9 minutes (healthy)    8082/tcp, 0.0.0.0:8090->8090/tcp, [::]:8090->8090/tcp
+solidarytech-grafana-1             grafana/grafana:11.3.0                         "/run.sh"                grafana             10 minutes ago   Up 10 minutes             0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+solidarytech-localstack-1          localstack/localstack:3.8                      "docker-entrypoint.sh"   localstack          10 minutes ago   Up 9 minutes (healthy)    4510-4559/tcp, 5678/tcp, 0.0.0.0:4566->4566/tcp, [::]:4566->4566/tcp
+solidarytech-loki-1                grafana/loki:3.2.1                             "/usr/bin/loki -conf…"   loki                10 minutes ago   Up 10 minutes             0.0.0.0:3100->3100/tcp, [::]:3100->3100/tcp
+solidarytech-ngo-service-1         solidarytech-ngo-service                       "gunicorn --bind 0.0…"   ngo-service         10 minutes ago   Up 10 minutes (healthy)   0.0.0.0:8081->8081/tcp, [::]:8081->8081/tcp
+solidarytech-otel-collector-1      otel/opentelemetry-collector-contrib:0.115.1   "/otelcol-contrib --…"   otel-collector      10 minutes ago   Up 10 minutes             0.0.0.0:4317-4318->4317-4318/tcp, [::]:4317-4318->4317-4318/tcp, 55678-55679/tcp
+solidarytech-postgres-1            postgres:16-alpine                             "docker-entrypoint.s…"   postgres            10 minutes ago   Up 10 minutes (healthy)   0.0.0.0:15432->5432/tcp, [::]:15432->5432/tcp
+solidarytech-prometheus-1          prom/prometheus:v2.55.1                        "/bin/prometheus --c…"   prometheus          10 minutes ago   Up 10 minutes             0.0.0.0:9090->9090/tcp, [::]:9090->9090/tcp
+solidarytech-tempo-1               grafana/tempo:2.6.1                            "/tempo -config.file…"   tempo               10 minutes ago   Up 10 minutes             0.0.0.0:3200->3200/tcp, [::]:3200->3200/tcp
+solidarytech-volunteer-service-1   solidarytech-volunteer-service                 "gunicorn --bind 0.0…"   volunteer-service   10 minutes ago   Up 9 minutes (healthy)    0.0.0.0:8083->8083/tcp, [::]:8083->8083/tcp
+
+# health/ready dos 4 componentes
+porta 8081  health=200  ready=200
+porta 8082  health=200  ready=200
+porta 8083  health=200  ready=200
+porta 8090  health=200  ready=200
+
+# corpo do /ready do volunteer-service
+{"service":"volunteer-service","status":"ready"}
+
+
+# Prometheus targets ativos
+donation-service       up       http://donation-service:8082/metrics
+donation-worker        up       http://donation-worker:8090/metrics
+ngo-service            up       http://ngo-service:8081/metrics
+otel-collector         up       http://otel-collector:8889/metrics
+prometheus             up       http://localhost:9090/metrics
+volunteer-service      up       http://volunteer-service:8083/metrics

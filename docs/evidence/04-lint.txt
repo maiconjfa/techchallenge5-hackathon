@@ -1,0 +1,12 @@
+# flake8 — gate bloqueante do CI (E9,F63,F7,F82)
+0
+flake8_gate_exit=0
+
+# flake8 — estilo completo (informativo, nao bloqueia)
+51
+
+# pylint (erros apenas)
+pylint_exit=0
+
+# actionlint
+actionlint_exit=0

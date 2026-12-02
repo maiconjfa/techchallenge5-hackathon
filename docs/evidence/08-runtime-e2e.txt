@@ -1,0 +1,29 @@
+# 1. Criar ONG
+{"cause":"educacao","city":"Sao Paulo","created_at":"Wed, 02 Dec 2026 02:06:37 GMT","email":"evidencia-1796177197@example.org","id":3,"name":"ONG Evidencia"}
+
+HTTP 201
+
+# 2. Criar doacao (Idempotency-Key fixa)
+{"id":1,"ngo_id":1,"amount":25.5,"donor_name":"Doador Evidencia","status":"APPROVED","created_at":"2026-12-02T02:06:37.09137Z"}
+
+HTTP 201
+
+# 3. Replay idempotente (mesma chave)
+HTTP/1.1 200 OK
+Idempotent-Replay: true
+{"id":1,"ngo_id":1,"amount":25.5,"donor_name":"Doador Evidencia","status":"APPROVED","created_at":"2026-12-02T02:06:37.09137Z","notified_at":"2026-12-02T02:06:37.113039Z"}
+
+# 4. Listar doacoes
+[{"id":1,"ngo_id":1,"amount":25.5,"donor_name":"Doador Evidencia","status":"APPROVED","created_at":"2026-12-02T02:06:37.09137Z","notified_at":"2026-12-02T02:06:37.113039Z"}]
+
+HTTP 200
+
+# 5. Criar voluntario
+{"email":"vol-1796177197@example.org","name":"Voluntario Evidencia","ngo_id":1,"registered_at":"1796177197","volunteer_id":"fc89fe63-ebf4-4bf1-a144-dbe6d5d8778a"}
+
+HTTP 201
+
+# 6. Consultar voluntarios por ONG (GSI)
+[{"email":"vol-1796177197@example.org","name":"Voluntario Evidencia","ngo_id":"1","registered_at":"1796177197","volunteer_id":"fc89fe63-ebf4-4bf1-a144-dbe6d5d8778a"}]
+
+HTTP 200
