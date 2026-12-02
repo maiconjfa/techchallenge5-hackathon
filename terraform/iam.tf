@@ -96,6 +96,46 @@ resource "aws_iam_role_policy_attachment" "donation_sqs" {
 }
 
 # -----------------------------------------------------------------------------
+# donation-worker -> SQS (consumo da fila principal e da DLQ)
+# -----------------------------------------------------------------------------
+
+data "aws_iam_policy_document" "donation_worker_sqs" {
+  statement {
+    sid    = "ConsumeDonationEvents"
+    effect = "Allow"
+
+    actions = [
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueUrl",
+      "sqs:GetQueueAttributes",
+    ]
+
+    resources = [
+      aws_sqs_queue.donations.arn,
+      aws_sqs_queue.donations_dlq.arn,
+    ]
+  }
+}
+
+resource "aws_iam_policy" "donation_worker_sqs" {
+  name        = "${var.name_prefix}-donation-worker-sqs"
+  description = "Permite ao donation-worker consumir a fila de doacoes e a DLQ"
+  policy      = data.aws_iam_policy_document.donation_worker_sqs.json
+
+  tags = merge(local.common_tags, {
+    Name    = "${var.name_prefix}-donation-worker-sqs"
+    Service = "donation-worker"
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "donation_worker_sqs" {
+  role       = aws_iam_role.irsa["donation-worker"].name
+  policy_arn = aws_iam_policy.donation_worker_sqs.arn
+}
+
+# -----------------------------------------------------------------------------
 # volunteer-service -> DynamoDB
 # -----------------------------------------------------------------------------
 
@@ -112,7 +152,10 @@ data "aws_iam_policy_document" "volunteer_dynamodb" {
       "dynamodb:DescribeTable",
     ]
 
-    resources = [aws_dynamodb_table.volunteers.arn]
+    resources = [
+      aws_dynamodb_table.volunteers.arn,
+      "${aws_dynamodb_table.volunteers.arn}/index/*",
+    ]
   }
 }
 

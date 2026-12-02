@@ -13,10 +13,11 @@ sempre `init` → `fmt`/`validate` → `plan` → revisão → `apply`.
 |---|---|
 | **Rede** | VPC `10.0.0.0/16`, Internet Gateway, 4 subnets públicas (2 por AZ em `us-east-1a`/`1b`), route table e associações |
 | **EKS** | Cluster, OIDC provider, managed node group (`t3.medium`, 2–4 nós, AL2023), add-ons `vpc-cni` (NetworkPolicy habilitada), `coredns`, `kube-proxy`, log group do control plane |
-| **IAM** | Roles do control plane e dos nós + IRSA para `donation-service` (SQS) e `volunteer-service` (DynamoDB) + OIDC provider/role do GitHub Actions para push no ECR |
-| **RDS** | 2 instâncias PostgreSQL `db.t3.micro` (`ngo_db` e `donation_db`), subnet group, storage gp3 criptografado, backup 7 dias |
+| **IAM** | Roles do control plane e dos nós + IRSA para `donation-service`, `donation-worker` (SQS) e `volunteer-service` (DynamoDB) + OIDC provider/role do GitHub Actions para push no ECR |
+| **RDS** | 2 instâncias PostgreSQL `db.t3.micro` (`ngo_db` e `donation_db`), subnet group, storage gp3 criptografado, backup 7 dias e PITR |
 | **Mensageria** | Fila SQS `solidarytech-donations` + DLQ `solidarytech-donations-dlq` (redrive após 5 tentativas) |
-| **NoSQL** | Tabela DynamoDB `SolidaryTechVolunteers` (on-demand, PITR e criptografia) |
+| **NoSQL** | Tabela DynamoDB `SolidaryTechVolunteers` (on-demand, PITR, criptografia) + GSI `ngo_id-index` |
+| **Cache (opcional)** | ElastiCache Redis `cache.t3.micro`, **desligado por padrão** (`enable_elasticache=false`) |
 | **Registry** | Repositórios ECR `solidarytech/{ngo-service,donation-service,volunteer-service}` com scan on push e lifecycle policy |
 
 O `volunteer-service` **não** tem RDS: usa DynamoDB, conforme o código da aplicação.
@@ -86,13 +87,25 @@ terraform plan -out=tfplan
 
 | Etapa | Resultado |
 |---|---|
-| `terraform fmt -recursive` | OK |
+| `terraform fmt -check -recursive` | OK |
 | `terraform validate` | `Success! The configuration is valid.` |
-| `terraform plan` (profile `tf`, conta `248530551510`) | **54 recursos a criar**, 0 alterar, 0 destruir; sem warnings |
+| `tflint` | exit 0 |
+| `terraform plan` → `apply` → validação → `destroy` (conta `248530551510`) | ciclo completo OK; `plan -detailed-exitcode` final = 0; **54 recursos destruídos**, exit 0 |
 | Data source `aws_rds_engine_version` | PostgreSQL `16.15` |
-| `terraform apply` | **não executado** |
 
-O plano foi gerado apenas para validação. Nenhum recurso AWS foi criado.
+O ciclo `apply → validação → destroy` está registrado em `HANDOFF.md` §11. **Nenhum recurso AWS
+permanece no ar.** Após os últimos ajustes (GSI `ngo_id-index`, IRSA do worker e o módulo opcional
+de ElastiCache), a validação foi estática (`fmt`, `validate`, `tflint`) porque o ambiente de
+execução não possui credenciais AWS; o número do plano nesse estado não foi reaferido.
+
+Para reaplicar do zero:
+
+```bash
+cd terraform
+terraform init
+terraform plan -out=tfplan   # revisar
+terraform apply tfplan
+```
 
 ---
 
@@ -129,6 +142,7 @@ terraform output -raw dynamodb_table_name
 | `ngo_database_url` / `donation_database_url` | `k8s/overlays/prod/secrets/*.env` (`DATABASE_URL`) |
 | `sqs_queue_url` | `k8s/base/donation-service/configmap.yaml` → `AWS_SQS_URL` |
 | `dynamodb_table_name` | já é `SolidaryTechVolunteers` (default do ConfigMap) |
+| `elasticache_endpoint` | `null` quando `enable_elasticache=false`; use se o cache for habilitado |
 | `irsa_role_arns` | `k8s/overlays/prod/patches/irsa-*.yaml` → `eks.amazonaws.com/role-arn` |
 | `ecr_repository_urls` | também usado no `docker build/push` |
 | `github_actions_role_arn` | secret `AWS_ROLE_ARN` do GitHub Actions (CI/CD via OIDC) |
@@ -179,6 +193,10 @@ Os pipelines estão documentados em [`.github/workflows/README.md`](../.github/w
   justificadas por estas mesmas decisões (endpoint público e egress sem NAT Gateway).
 - **VPC Flow Logs, AWS WAF, Secrets Manager gerenciado e KMS dedicado** não foram incluídos para
   manter o custo/escopo do hackathon; são evoluções naturais.
+- **ElastiCache é opcional e desligado por padrão** (`enable_elasticache=false`): a aplicação não
+  usa cache hoje, então provisionar Redis seria custo sem benefício. `terraform/elasticache.tf`
+  define subnets, security group, subnet group, cluster e output, pronto para ser habilitado
+  quando o cache for necessário.
 
 ---
 

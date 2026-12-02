@@ -30,6 +30,11 @@ name_prefix = "solidarytech-prod"
 # db_backup_retention_period = 7
 # db_multi_az                = false
 
+# --- ElastiCache (opcional; sem caso de uso na aplicação atual) ---
+# enable_elasticache         = false
+# elasticache_node_type      = "cache.t3.micro"
+# elasticache_engine_version = "7.1"
+
 # --- Kubernetes (trust policy IRSA) ---
 # k8s_namespace = "solidarytech-prod"
 

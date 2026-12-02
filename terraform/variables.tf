@@ -189,6 +189,28 @@ variable "db_multi_az" {
   default     = false
 }
 
+# -----------------------------------------------------------------------------
+# ElastiCache (opcional)
+# -----------------------------------------------------------------------------
+
+variable "enable_elasticache" {
+  description = "Provisiona um cluster ElastiCache Redis. Desabilitado por padrão (sem caso de uso na aplicação atual)."
+  type        = bool
+  default     = false
+}
+
+variable "elasticache_node_type" {
+  description = "Tipo de nó do ElastiCache quando habilitado."
+  type        = string
+  default     = "cache.t3.micro"
+}
+
+variable "elasticache_engine_version" {
+  description = "Versão do engine Redis do ElastiCache."
+  type        = string
+  default     = "7.1"
+}
+
 variable "k8s_namespace" {
   description = "Namespace Kubernetes usado nas trust policies IRSA."
   type        = string

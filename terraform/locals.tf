@@ -50,6 +50,10 @@ locals {
       namespace       = var.k8s_namespace
       service_account = "donation-service"
     }
+    donation-worker = {
+      namespace       = var.k8s_namespace
+      service_account = "donation-worker"
+    }
     volunteer-service = {
       namespace       = var.k8s_namespace
       service_account = "volunteer-service"

@@ -144,3 +144,15 @@ output "mandatory_tags" {
   description = "Tags obrigatórias aplicadas a todos os recursos taggable."
   value       = local.mandatory_tags
 }
+
+# -----------------------------------------------------------------------------
+# ElastiCache (opcional)
+# -----------------------------------------------------------------------------
+
+output "elasticache_endpoint" {
+  description = "Endpoint do Redis quando enable_elasticache=true (null caso contrário)."
+  value = try(
+    "${aws_elasticache_cluster.main[0].cache_nodes[0].address}:${aws_elasticache_cluster.main[0].cache_nodes[0].port}",
+    null
+  )
+}

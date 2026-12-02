@@ -12,6 +12,18 @@ resource "aws_dynamodb_table" "volunteers" {
     type = "S"
   }
 
+  # GSI usado pelo GET /volunteers/<ngo_id> (evita Scan em producao).
+  attribute {
+    name = "ngo_id"
+    type = "N"
+  }
+
+  global_secondary_index {
+    name            = "ngo_id-index"
+    hash_key        = "ngo_id"
+    projection_type = "ALL"
+  }
+
   point_in_time_recovery {
     enabled = true
   }
