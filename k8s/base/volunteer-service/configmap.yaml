@@ -14,4 +14,3 @@ data:
   AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
   OTEL_SERVICE_NAME: volunteer-service
   DEPLOYMENT_ENVIRONMENT: production
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318

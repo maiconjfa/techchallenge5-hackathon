@@ -17,5 +17,4 @@ data:
   WORKER_WAIT_SECONDS: "20"
   OTEL_SERVICE_NAME: donation-worker
   DEPLOYMENT_ENVIRONMENT: production
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
   # A DATABASE_URL fica no Secret donation-service-secrets.
