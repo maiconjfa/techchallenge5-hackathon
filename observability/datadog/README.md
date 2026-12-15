@@ -59,6 +59,12 @@ kubeconform -strict -ignore-missing-schemas /tmp/datadog-rendered.yaml
 
 ## Decisões
 
+- **Tags unificadas (`DD_SERVICE`, `DD_ENV`).** Cada serviço tem `DD_SERVICE` no ConfigMap, e
+  `DD_ENV` vem de `DEPLOYMENT_ENVIRONMENT` (respeita o overlay dev/prod). `OTEL_RESOURCE_ATTRIBUTES`
+  leva `deployment.environment.name` e `service.namespace` para o Datadog.
+- **dd-trace nativo não foi adicionado.** Os serviços já usam OpenTelemetry (`observability.py`,
+  `internal/obs`) e enviam OTLP ao Agent. Trocar para dd-trace duplicaria a instrumentação.
+  Versão (`DD_VERSION`) fica para quando houver tag de imagem por release.
 - **Tempo deixa de receber os traces dos serviços.** O OTel Collector continua no cluster
   (Tempo e Loki), mas os serviços passam a exportar só para o Datadog. Se for preciso manter
   os dois, o caminho é o collector fazer fan-out para Datadog e Tempo.
