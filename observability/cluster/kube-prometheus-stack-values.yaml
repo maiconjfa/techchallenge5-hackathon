@@ -76,7 +76,6 @@ prometheus:
     ruleNamespaceSelector: {}
     externalLabels:
       cluster: solidarytech-prod
-      environment: prod
     resources:
       requests:
         cpu: 200m

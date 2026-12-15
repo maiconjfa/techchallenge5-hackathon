@@ -17,31 +17,37 @@ spec:
       interval: 30s
       rules:
         - record: solidarytech:http_requests:rate5m
-          expr: sum by (service) (rate(solidarytech_http_requests_total[5m]))
+          expr: sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod"}[5m]))
 
         - record: solidarytech:http_errors:ratio5m
           expr: |
-            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[5m]))
+            sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod",status=~"5.."}[5m]))
             /
-            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[5m])), 0.001)
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod"}[5m])), 0.001)
 
         - record: solidarytech:http_errors:ratio1h
           expr: |
-            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[1h]))
+            sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod",status=~"5.."}[1h]))
             /
-            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[1h])), 0.001)
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod"}[1h])), 0.001)
 
         - record: solidarytech:http_errors:ratio6h
           expr: |
-            sum by (service) (rate(solidarytech_http_requests_total{status=~"5.."}[6h]))
+            sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod",status=~"5.."}[6h]))
             /
-            clamp_min(sum by (service) (rate(solidarytech_http_requests_total[6h])), 0.001)
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod"}[6h])), 0.001)
+
+        - record: solidarytech:http_errors:ratio30m
+          expr: |
+            sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod",status=~"5.."}[30m]))
+            /
+            clamp_min(sum by (service) (rate(solidarytech_http_requests_total{namespace="solidarytech-prod"}[30m])), 0.001)
 
         - record: solidarytech:http_latency_p95_5m
           expr: |
             histogram_quantile(
               0.95,
-              sum by (service, le) (rate(solidarytech_http_request_duration_seconds_bucket[5m]))
+              sum by (service, le) (rate(solidarytech_http_request_duration_seconds_bucket{namespace="solidarytech-prod"}[5m]))
             )
 
         # Error budget do donation-service: SLO de 99,5% em 30 dias.
@@ -51,9 +57,9 @@ spec:
         - record: solidarytech:donation_availability_30d
           expr: |
             1 - (
-              sum(rate(solidarytech_http_requests_total{service="donation-service",status=~"5.."}[30d]))
+              sum(rate(solidarytech_http_requests_total{namespace="solidarytech-prod",service="donation-service",status=~"5.."}[30d]))
               /
-              clamp_min(sum(rate(solidarytech_http_requests_total{service="donation-service"}[30d])), 0.001)
+              clamp_min(sum(rate(solidarytech_http_requests_total{namespace="solidarytech-prod",service="donation-service"}[30d])), 0.001)
             )
 
         - record: solidarytech:donation_error_budget_remaining
@@ -65,6 +71,12 @@ spec:
               0
             )
 
+        - record: solidarytech:donation_burn_rate_5m
+          expr: solidarytech:http_errors:ratio5m{service="donation-service"} / 0.005
+
+        - record: solidarytech:donation_burn_rate_30m
+          expr: solidarytech:http_errors:ratio30m{service="donation-service"} / 0.005
+
         - record: solidarytech:donation_burn_rate_1h
           expr: solidarytech:http_errors:ratio1h{service="donation-service"} / 0.005
 
@@ -74,9 +86,10 @@ spec:
     - name: solidarytech.alerts
       rules:
         # Fast burn: 2% do error budget mensal consumido em 1h.
+        # Duas janelas: a curta (5m) confirma que o erro ainda esta acontecendo.
         - alert: SolidaryTechSLOFastBurn
-          expr: solidarytech:donation_burn_rate_1h > 14.4
-          for: 5m
+          expr: solidarytech:donation_burn_rate_1h > 14.4 and solidarytech:donation_burn_rate_5m > 14.4
+          for: 2m
           labels:
             severity: critical
             service: donation-service
@@ -86,10 +99,11 @@ spec:
             description: "Burn rate 1h {{ $value | printf \"%.1f\" }} (limite 14,4). Siga docs/itsm/runbooks/donation-hot-path.md."
             runbook_url: "https://github.com/maiconjfa/techchallenge5-hackathon/blob/main/docs/itsm/runbooks/donation-hot-path.md"
 
-        # Slow burn: 10% do budget em 6h.
+        # Slow burn: 5% do budget em 6h (burn 6 sobre 30 dias).
+        # Duas janelas: a de 30m confirma que o erro ainda esta acontecendo.
         - alert: SolidaryTechSLOSlowBurn
-          expr: solidarytech:donation_burn_rate_6h > 6
-          for: 30m
+          expr: solidarytech:donation_burn_rate_6h > 6 and solidarytech:donation_burn_rate_30m > 6
+          for: 15m
           labels:
             severity: warning
             service: donation-service
@@ -143,9 +157,9 @@ spec:
 
         - alert: SolidaryTechWorkerErrors
           expr: |
-            sum(rate(donation_worker_messages_total{result="error"}[5m]))
+            sum(rate(donation_worker_messages_total{namespace="solidarytech-prod",result="error"}[5m]))
             /
-            clamp_min(sum(rate(donation_worker_messages_total[5m])), 0.001) > 0.05
+            clamp_min(sum(rate(donation_worker_messages_total{namespace="solidarytech-prod"}[5m])), 0.001) > 0.05
           for: 10m
           labels:
             severity: critical

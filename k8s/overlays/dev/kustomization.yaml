@@ -89,6 +89,34 @@ patches:
       - op: add
         path: /spec/maxUnavailable
         value: 1
+  - target:
+      kind: ConfigMap
+      name: donation-service-config
+    patch: |-
+      - op: replace
+        path: /data/DEPLOYMENT_ENVIRONMENT
+        value: development
+  - target:
+      kind: ConfigMap
+      name: donation-worker-config
+    patch: |-
+      - op: replace
+        path: /data/DEPLOYMENT_ENVIRONMENT
+        value: development
+  - target:
+      kind: ConfigMap
+      name: ngo-service-config
+    patch: |-
+      - op: replace
+        path: /data/DEPLOYMENT_ENVIRONMENT
+        value: development
+  - target:
+      kind: ConfigMap
+      name: volunteer-service-config
+    patch: |-
+      - op: replace
+        path: /data/DEPLOYMENT_ENVIRONMENT
+        value: development
   - path: patches/irsa-donation.yaml
   - path: patches/irsa-worker.yaml
   - path: patches/irsa-volunteer.yaml

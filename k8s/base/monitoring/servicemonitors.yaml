@@ -12,8 +12,6 @@ metadata:
     app.kubernetes.io/part-of: solidarytech
     release: kube-prometheus-stack
 spec:
-  namespaceSelector:
-    matchNames: ["solidarytech-prod", "solidarytech-dev"]
   selector:
     matchLabels:
       app.kubernetes.io/name: ngo-service
@@ -32,8 +30,6 @@ metadata:
     app.kubernetes.io/part-of: solidarytech
     release: kube-prometheus-stack
 spec:
-  namespaceSelector:
-    matchNames: ["solidarytech-prod", "solidarytech-dev"]
   selector:
     matchLabels:
       app.kubernetes.io/name: donation-service
@@ -52,8 +48,6 @@ metadata:
     app.kubernetes.io/part-of: solidarytech
     release: kube-prometheus-stack
 spec:
-  namespaceSelector:
-    matchNames: ["solidarytech-prod", "solidarytech-dev"]
   selector:
     matchLabels:
       app.kubernetes.io/name: volunteer-service
@@ -72,8 +66,6 @@ metadata:
     app.kubernetes.io/part-of: solidarytech
     release: kube-prometheus-stack
 spec:
-  namespaceSelector:
-    matchNames: ["solidarytech-prod", "solidarytech-dev"]
   selector:
     matchLabels:
       app.kubernetes.io/name: donation-worker
