@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -79,18 +80,45 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// routeKey guarda no contexto um ponteiro onde o padrao da rota e gravado.
+type routeKey struct{}
+
+type routeCapture struct {
+	pattern string
+}
+
+// routeLabel converte o padrao do ServeMux ("POST /donations") no label de rota
+// ("/donations"). Sem padrao (404 ou rota nao casada), devolve "unknown".
+func routeLabel(pattern string) string {
+	if i := strings.IndexByte(pattern, ' '); i >= 0 {
+		pattern = pattern[i+1:]
+	}
+	if pattern == "" {
+		return "unknown"
+	}
+	return pattern
+}
+
 // Wrap aplica metricas e tracing HTTP ao handler da aplicacao.
+//
+// O otelhttp repassa uma copia do *http.Request para o handler interno. O
+// ServeMux grava r.Pattern nessa copia, entao o padrao precisa ser capturado
+// de dentro do handler interno (e nao do request original, que fica vazio).
 func Wrap(next http.Handler, service string) http.Handler {
-	instrumented := otelhttp.NewHandler(next, service)
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if rc, ok := r.Context().Value(routeKey{}).(*routeCapture); ok {
+			rc.pattern = r.Pattern
+		}
+	})
+	instrumented := otelhttp.NewHandler(inner, service)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		instrumented.ServeHTTP(sw, r)
+		rc := &routeCapture{}
+		instrumented.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), routeKey{}, rc)))
 
-		route := r.Pattern
-		if route == "" {
-			route = "unknown"
-		}
+		route := routeLabel(rc.pattern)
 		HTTPRequests.WithLabelValues(service, r.Method, route, strconv.Itoa(sw.status)).Inc()
 		HTTPDuration.WithLabelValues(service, r.Method, route).Observe(time.Since(start).Seconds())
 	})

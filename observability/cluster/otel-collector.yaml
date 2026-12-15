@@ -40,7 +40,13 @@ data:
       loki:
         endpoint: http://loki.observability.svc.cluster.local:3100/loki/api/v1/push
 
+    # Health check da propria extensao (o telemetry server so expoe /metrics).
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+
     service:
+      extensions: [health_check]
       telemetry:
         metrics:
           address: 0.0.0.0:8888
@@ -95,16 +101,18 @@ spec:
               containerPort: 4318
             - name: metrics
               containerPort: 8888
+            - name: health
+              containerPort: 13133
           readinessProbe:
             httpGet:
               path: /
-              port: metrics
+              port: health
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /
-              port: metrics
+              port: health
             initialDelaySeconds: 30
             periodSeconds: 20
           resources:
