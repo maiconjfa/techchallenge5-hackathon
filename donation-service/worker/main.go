@@ -75,8 +75,9 @@ func main() {
 	}
 
 	processor := NewProcessor(store.New(db), sqsClient, queueURL, os.Getenv("AWS_SQS_DLQ_URL"))
-	processor.MaxMessages = int32(envInt("WORKER_MAX_MESSAGES", 10))
-	processor.WaitSeconds = int32(envInt("WORKER_WAIT_SECONDS", 20))
+	// Limites da API ReceiveMessage do SQS: 1-10 mensagens e 0-20 s de long polling.
+	processor.MaxMessages = envInt32InRange("WORKER_MAX_MESSAGES", 10, 1, 10)
+	processor.WaitSeconds = envInt32InRange("WORKER_WAIT_SECONDS", 20, 0, 20)
 
 	go processor.Run(ctx)
 	go processor.RunDLQ(ctx)
@@ -137,4 +138,25 @@ func envInt(key string, fallback int) int {
 		return fallback
 	}
 	return parsed
+}
+
+// envInt32InRange le um inteiro do ambiente e o limita a [minValue, maxValue].
+// Valores ausentes ou invalidos usam o fallback; a conversao para int32 so
+// ocorre apos a checagem de faixa (evita overflow - gosec G115).
+func envInt32InRange(key string, fallback, minValue, maxValue int32) int32 {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseInt(value, 10, 32)
+	if err != nil {
+		return fallback
+	}
+	if parsed < int64(minValue) {
+		return minValue
+	}
+	if parsed > int64(maxValue) {
+		return maxValue
+	}
+	return int32(parsed)
 }
