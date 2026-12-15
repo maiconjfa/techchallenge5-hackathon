@@ -289,9 +289,13 @@ jobs:
           OUT=$(mktemp)
           go mod download
           go install github.com/securego/gosec/v2/cmd/gosec@v2.24.1
-          "$(go env GOPATH)/bin/gosec" -severity high -confidence medium -quiet -out "$OUT" ./... \
-            && echo "gosec: nenhuma vulnerabilidade HIGH encontrada." \
-            || { echo "::error::SAST gosec encontrou vulnerabilidades HIGH:"; cat "$OUT"; exit 1; }
+          if "$(go env GOPATH)/bin/gosec" -severity high -confidence medium -quiet -out "$OUT" ./...; then
+            echo "gosec: nenhuma vulnerabilidade HIGH encontrada."
+          else
+            echo "::error::SAST gosec encontrou vulnerabilidades HIGH:"
+            cat "$OUT"
+            exit 1
+          fi
 
       # bandit: apenas severidade HIGH (-lll) bloqueia o pipeline
       - name: bandit - SAST Python (bloqueia HIGH)
