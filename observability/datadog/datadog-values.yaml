@@ -1,0 +1,21 @@
+# Datadog Agent (chart oficial datadog/datadog, versao fixada no README).
+#
+# A API key NAO fica neste arquivo: ela vem do Secret "datadog-secret"
+# (chave "api-key"), criado fora do repositorio (ver README.md).
+datadog:
+  # Site da conta Datadog do projeto (us5).
+  site: us5.datadoghq.com
+  apiKeyExistingSecret: datadog-secret
+  clusterName: solidarytech-prod
+  # Tags FinOps e de ambiente, propagadas a todos os dados enviados.
+  tags:
+    - "Project:SolidaryTech"
+    - "Environment:Production"
+    - "CostCenter:NGO-Core"
+  otlp:
+    receiver:
+      protocols:
+        http:
+          # Os servicos exportam OTLP/HTTP para http://<hostIP do no>:4318.
+          enabled: true
+          useHostPort: true

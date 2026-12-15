@@ -12,5 +12,4 @@ data:
   PORT: "8081"
   OTEL_SERVICE_NAME: ngo-service
   DEPLOYMENT_ENVIRONMENT: production
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
   # A DATABASE_URL (com usuario/senha) fica no Secret ngo-service-secrets.

@@ -60,6 +60,14 @@ spec:
             - name: http
               containerPort: 8081
               protocol: TCP
+          env:
+            # Traces OTLP vao para o Datadog Agent do proprio no (hostPort 4318).
+            - name: DD_AGENT_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://$(DD_AGENT_HOST):4318
           envFrom:
             - configMapRef:
                 name: ngo-service-config
