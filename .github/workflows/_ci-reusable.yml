@@ -413,7 +413,7 @@ jobs:
 
       - name: Login no Amazon ECR
         if: env.AWS_ROLE_ARN != ''
-        uses: aws-actions/amazon-ecr-login@v2.2.0
+        uses: aws-actions/amazon-ecr-login@v2.2.1
 
       - name: Push da imagem para o ECR
         id: push
