@@ -2,7 +2,7 @@
   "name": "[SolidaryTech] donation-service: taxa de erro 5xx acima de 5%",
   "type": "query alert",
   "query": "sum(last_5m):sum:trace.http.request.errors{service:donation-service,env:production}.as_count() / sum:trace.http.request.hits{service:donation-service,env:production}.as_count() > 0.05",
-  "message": "Taxa de erro 5xx do donation-service acima de 5%. Runbook: docs/itsm/runbooks/donation-hot-path.md @slack-solidarytech-oncall",
+  "message": "Taxa de erro 5xx do donation-service acima de 5%. Runbook: docs/itsm/runbooks/donation-hot-path.md @slack-fiaphackathon-solidarytech-oncall",
   "tags": ["project:solidarytech", "service:donation-service", "slo:availability", "managed-by:code"],
   "options": {
     "thresholds": {"critical": 0.05, "critical_recovery": 0.02},

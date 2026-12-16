@@ -2,10 +2,17 @@
   "name": "[SolidaryTech] donation-service: volume de requisicoes previsto em queda (AIOps)",
   "type": "query alert",
   "query": "avg(last_1h):forecast(sum:trace.http.request.hits{service:donation-service,env:production}.as_count(), 'linear', 1, interval='1h', history='7d') < 1",
-  "message": "Previsao linear indica queda no volume de doacoes nas proximas horas. Confira o frontend, o ngo-service e o balanceador antes de aceitar como normal.",
-  "tags": ["project:solidarytech", "service:donation-service", "aiops:forecast", "managed-by:code"],
+  "message": "Previsao linear indica queda no volume de doacoes nas proximas horas. Confira o frontend, o ngo-service e o balanceador antes de aceitar como normal. @slack-fiaphackathon-solidarytech-oncall",
+  "tags": [
+    "project:solidarytech",
+    "service:donation-service",
+    "aiops:forecast",
+    "managed-by:code"
+  ],
   "options": {
-    "thresholds": {"critical": 1.0},
+    "thresholds": {
+      "critical": 1.0
+    },
     "notify_no_data": false,
     "include_tags": true
   },
