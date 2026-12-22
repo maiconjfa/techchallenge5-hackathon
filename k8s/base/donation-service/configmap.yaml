@@ -19,5 +19,6 @@ data:
   OUTBOX_PUBLISH_TIMEOUT: 3s
   OUTBOX_CLAIM_TTL: 2m
   OTEL_SERVICE_NAME: donation-service
+  DD_SERVICE: donation-service
   DEPLOYMENT_ENVIRONMENT: production
   # A DATABASE_URL (com usuario/senha) fica no Secret donation-service-secrets.

@@ -13,4 +13,5 @@ data:
   # Tabela DynamoDB provisionada fora do cluster (Terraform).
   AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
   OTEL_SERVICE_NAME: volunteer-service
+  DD_SERVICE: volunteer-service
   DEPLOYMENT_ENVIRONMENT: production

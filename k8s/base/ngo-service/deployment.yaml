@@ -68,6 +68,14 @@ spec:
                   fieldPath: status.hostIP
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://$(DD_AGENT_HOST):4318
+            # Tags unificadas no Datadog (service/env), lidas do ConfigMap.
+            - name: DD_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: ngo-service-config
+                  key: DEPLOYMENT_ENVIRONMENT
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: deployment.environment.name=$(DD_ENV),service.namespace=solidarytech
           envFrom:
             - configMapRef:
                 name: ngo-service-config

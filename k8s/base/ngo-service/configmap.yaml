@@ -11,5 +11,6 @@ data:
   # Porta lida por app.py / gunicorn (Dockerfile expoe 8081).
   PORT: "8081"
   OTEL_SERVICE_NAME: ngo-service
+  DD_SERVICE: ngo-service
   DEPLOYMENT_ENVIRONMENT: production
   # A DATABASE_URL (com usuario/senha) fica no Secret ngo-service-secrets.
