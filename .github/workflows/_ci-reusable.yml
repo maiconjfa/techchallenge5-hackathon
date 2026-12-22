@@ -81,11 +81,12 @@ on:
         required: false
         description: "Organization do SonarCloud (opcional)"
 
+# Minimo por padrao; cada job abaixo recebe somente o que usa.
+# Obs.: o workflow chamador (donation/ngo/volunteer-ci.yml) precisa manter
+# o teto com a uniao dessas permissoes, pois um workflow reutilizavel nao
+# pode ter mais permissao do que o chamador concede.
 permissions:
-  id-token: write # federacao OIDC com a AWS
-  contents: write # commit automatico no GitOps
-  security-events: write # upload de SARIF no code scanning
-  actions: read # leitura de metadados do workflow (code scanning)
+  contents: read
 
 env:
   AWS_REGION: us-east-1
@@ -210,6 +211,10 @@ jobs:
     name: "Security Scan - SAST & SCA (${{ inputs.service-name }})"
     runs-on: ubuntu-latest
     needs: lint
+    permissions:
+      contents: read
+      security-events: write # upload de SARIF no code scanning
+      actions: read # leitura de metadados do workflow (code scanning)
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -315,6 +320,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
     if: inputs.run-sonar
+    permissions:
+      contents: read
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -357,6 +364,9 @@ jobs:
     name: "Docker Build & Container Scan & Push (${{ inputs.service-name }})"
     runs-on: ubuntu-latest
     needs: [security-scan, sonar]
+    permissions:
+      contents: read
+      id-token: write # federacao OIDC com a AWS (somente este job)
     if: >-
       always() &&
       github.event_name == 'push' &&
@@ -435,6 +445,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: docker-build-scan-push
     if: needs.docker-build-scan-push.outputs.pushed == 'true'
+    permissions:
+      contents: write # commit automatico no GitOps (somente este job)
 
     # Serializa atualizacoes no GitOps entre os 3 pipelines simultaneos
     concurrency:

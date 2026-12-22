@@ -4,13 +4,19 @@
 # terraform/README.md ("Decisoes e limitacoes conscientes"). O gate do
 # pipeline (.github/workflows/infra-ci.yml) bloqueia CRITICAL; estas
 # excecoes evitam que decisoes ja revisadas quebrem o pipeline.
+#
+# Data de revisao (ate quando cada excecao deve ser reavaliada): 2027-03-31.
+# Obs.: o formato classico deste arquivo nao tem campo de validade
+# automatica; a revisao e manual nesta data.
 
 # Endpoint publico do EKS aberto para permitir o primeiro acesso e o uso
 # por CI/dev sem VPN. Restrinja eks_public_access_cidrs antes de producao.
+# Revisar ate: 2027-03-31
 AVD-AWS-0040
 AVD-AWS-0041
 
 # Egress irrestrito nos security groups do control plane e dos nos: o
 # cluster usa subnets publicas sem NAT Gateway, portanto os nos precisam
 # alcancar ECR, SQS, DynamoDB, STS e demais APIs publicas da AWS.
+# Revisar ate: 2027-03-31
 AVD-AWS-0104
