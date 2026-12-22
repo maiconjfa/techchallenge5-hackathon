@@ -11,6 +11,7 @@ resources:
   - namespace.yaml
   - cluster/prometheus-rules.yaml
   - cluster/loki.yaml
+  - cluster/alloy.yaml
   - cluster/tempo.yaml
   - cluster/otel-collector.yaml
 
