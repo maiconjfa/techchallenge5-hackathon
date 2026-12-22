@@ -63,7 +63,7 @@
 | 5.2 | Logs estruturados | ✅ | JSON com `service`, `level`, `trace_id` | `observability.py`, `internal/obs` |
 | 5.3 | Distributed tracing (OTel) | ✅ | OTLP → OTel Collector → Tempo | `observability/cluster/otel-collector.yaml` |
 | 5.4 | Prometheus + Grafana | ✅ | kube-prometheus-stack + dashboards versionados | `observability/` |
-| 5.5 | Loki (logs) | ✅ | Deployment + datasource no Grafana | `observability/cluster/loki.yaml` |
+| 5.5 | Loki (logs) | 🟡 | Deployment + datasource no Grafana + coletor Grafana Alloy (DaemonSet) | `observability/cluster/loki.yaml`, `alloy.yaml`; não testado em cluster |
 | 5.6 | Tempo (traces) | ✅ | Deployment + datasource no Grafana | `observability/cluster/tempo.yaml` |
 | 5.7 | Dashboards de golden signals | ✅ | `golden-signals.json` | dashboard |
 | 5.8 | Dashboard de SLO/error budget | ✅ | `slo-error-budget.json` | dashboard |

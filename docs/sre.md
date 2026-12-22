@@ -126,6 +126,33 @@ receiver `"null"` (ver [itsm.md](itsm.md)).
 | **Change failure rate** | ≤ 15% | deploys com rollback / total |
 | **Deploy frequency** | ≥ 1/dia por serviço | histórico do ArgoCD/CI |
 
+### 5.1 Como o MTTR cai e como medir
+
+O MTTR só cai se a equipe acha a causa rápido. Cada alavanca abaixo já existe no repositório:
+
+| Alavanca | Onde está | Efeito no MTTR |
+|---|---|---|
+| Alerta com link de runbook | `observability/cluster/prometheus-rules.yaml` (`runbook_url`) | Reduz o tempo para diagnosticar |
+| Burn rate em duas janelas | `prometheus-rules.yaml` (SLOFastBurn, SLOSlowBurn) | Detecta a falha antes de virar incidente grande |
+| `trace_id` nos logs JSON | `observability.py`, `internal/obs` | Liga um log de erro direto ao trace |
+| Traces OTLP | Datadog APM (PR #30), Tempo | Mostra em qual serviço e span está a lentidão |
+| Logs centralizados | Loki + coletor Grafana Alloy (`observability/cluster/alloy.yaml`) | Consulta por serviço, pod e `trace_id` |
+| Rollback por Git | Runbook `donation-hot-path.md` (`git revert` + sync do ArgoCD) | Restaura a versão anterior sem build novo |
+| DR em outra região | [dr.md](dr.md), Warm Standby | Limita o MTTR de falha regional |
+
+**Medição (ainda não feita).** Nenhum valor real foi medido. O MTTR sai de três marcas:
+
+1. **Início:** `startsAt` do alerta no Alertmanager (ou horário do evento no Datadog).
+2. **Reconhecimento:** primeiro ack humano.
+3. **Recuperação:** primeiro minuto em que o SLI volta à meta (burn rate 5m abaixo de 1).
+
+Para ter número real, rodar um ensaio controlado em dev e preencher esta tabela:
+
+| Cenário | Início | Ack | Recuperado | MTTR | Meta |
+|---|---|---|---|---|---|
+| Erro 5xx injetado no donation-service | a medir | a medir | a medir | a medir | ≤ 30 min |
+| Backlog de outbox (SQS indisponível) | a medir | a medir | a medir | a medir | ≤ 30 min |
+
 Ciclo: **detectar → reconhecer → mitigar → comunicar → aprender**.
 Detalhes de severidade e SLA interno estão em [itsm.md](itsm.md).
 
