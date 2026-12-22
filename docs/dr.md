@@ -75,31 +75,35 @@ Componentes:
 4. Alterar DNS com TTL baixo e janela comunicada.
 5. Manter a região secundária pronta (não destruir imediatamente).
 
-## 4. Opção B — Multicloud (evolução)
+## 4. Opção B — Infraestrutura Ativo-Passivo (Warm Standby)
 
-Requisito do hackathon: demonstrar estratégia multicloud. A arquitetura atual é **AWS-first**;
-a opção B documenta como evoluir sem reescrever os serviços.
+Ambiente "espelho" em outra região da AWS, levantado com **um comando** a partir do Terraform.
+Região escolhida: **us-west-2** (Oregon). O primário fica em us-east-1.
 
-| Camada | Primário (AWS) | Secundário (GCP/Azure) | Estratégia |
+| Camada | Primário (us-east-1) | Espelho (us-west-2) | Estado no espelho |
 |---|---|---|---|
-| Kubernetes | EKS | GKE/AKS | manifests Kustomize portáveis |
-| Banco relacional | RDS PostgreSQL | Cloud SQL / Azure Database | replicação lógica ou CDC |
-| NoSQL | DynamoDB | Firestore/Cosmos DB | abstração de repositório |
-| Mensageria | SQS | Pub/Sub / Service Bus | porta de mensageria + outbox |
-| Objetos | S3 | GCS/Blob | replicação assíncrona |
-| Observabilidade | Prometheus/Loki/Tempo | mesmo stack (vendor-neutral) | OTLP |
-| GitOps | ArgoCD | ArgoCD | mesmo repositório |
+| Rede | VPC 10.0.0.0/16 | VPC 10.1.0.0/16 (própria) | ligado |
+| Kubernetes | EKS (control plane + 2 nós) | EKS (control plane) | nós zerados (sobem com `up.sh 2`) |
+| Banco relacional | RDS PostgreSQL ×2 | **réplica de leitura cross-region** ×2 | ligado, replicando |
+| NoSQL | DynamoDB | a definir (global table ou restore) | fora do escopo desta entrega |
+| Mensageria | SQS | a definir | fora do escopo desta entrega |
+| Imagens | ECR | pull do ECR primário (us-east-1) | sem replicação ainda |
 
-Princípios para multicloud real:
+Código e comandos:
 
-- **Sem dependência de API proprietária no código de domínio** (portas/adaptadores).
-- **Infra como código** para cada nuvem; um pipeline por destino.
-- **Dados**: definir autoridade por região (evitar escrita concorrente) e replicação unidirecional.
-- **Identidade**: OIDC/workload identity em cada nuvem, sem chaves estáticas.
-- **Teste de failover** entre nuvens pelo menos 2×/ano.
+- Stack: `terraform/dr-standby/` (estado separado do primário).
+- Subir: `dr/warm-standby/up.sh [numero_de_nos]` (padrão 0).
+- Derrubar após a apresentação: `dr/warm-standby/down.sh`.
 
-Trade-off: multicloud ativo-ativo é caro e complexo. Para o porte atual, **ativo-passivo** com
-RTO de 8h é o equilíbrio recomendado; a Opção A cobre a maior parte do risco por uma fração do custo.
+Failover (manual): promover as réplicas a primárias, subir os nós e apontar o DNS. O passo de
+promoção não é automático nesta versão.
+
+Custo estimado do espelho com control plane e 2 réplicas (db.t3.micro), por mês: **≈ US$ 105**
+(EKS ~US$ 73 + duas réplicas ~US$ 16 cada). Como o ambiente é só para apresentação e é destruído
+depois, o custo efetivo é proporcional ao tempo em que fica ligado.
+
+Trade-off: o RTO do espelho depende de subir os nós e promover as réplicas. RPO é de minutos
+(replicação assíncrona do RDS).
 
 ## 5. Backups
 

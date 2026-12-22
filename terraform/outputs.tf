@@ -86,6 +86,12 @@ output "rds_endpoints" {
   value       = { for key, db in aws_db_instance.main : key => "${db.address}:${db.port}" }
 }
 
+# Usado por dr/warm-standby/up.sh para criar as replicas no espelho.
+output "rds_instance_arns" {
+  description = "ARN de cada RDS do primario (origem das replicas cross-region)."
+  value       = { for key, db in aws_db_instance.main : key => db.arn }
+}
+
 output "database_urls" {
   description = "DATABASE_URL completa de cada serviço (sensível)."
   value = {
