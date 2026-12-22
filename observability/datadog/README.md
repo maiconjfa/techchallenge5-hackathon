@@ -70,4 +70,11 @@ kubeconform -strict -ignore-missing-schemas /tmp/datadog-rendered.yaml
   os dois, o caminho é o collector fazer fan-out para Datadog e Tempo.
 - **Logs** não estão habilitados no chart nesta etapa. A coleta de logs para Loki (P1 pendente)
   é um item separado.
-- **AIOps (Watchdog) e monitores como código** ficam para a próxima etapa.
+- **AIOps como código.** Os monitores ficam em `monitors/*.json` (payload da API do Datadog).
+  Três monitores: taxa de erro 5xx (threshold), latência p95 com detecção de anomalia e
+  previsão de queda de volume. **Nada foi aplicado no Datadog.** Para validar localmente:
+  `python3 observability/datadog/monitors/validate.py`.
+- **Watchdog** é recurso nativo da conta Datadog (ligado por padrão). Não é um monitor
+  versionado; ele é revisado no painel de AIOps depois que o Agent estiver enviando dados.
+- **Antes de aplicar**, confirme as métricas `trace.http.request.*` e as tags `service`/`env`
+  no Datadog. Os nomes foram escritos a partir do padrão do APM, não de dados reais.
