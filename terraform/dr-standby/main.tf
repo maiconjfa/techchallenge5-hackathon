@@ -119,7 +119,7 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_nodes" {
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
-  description                  = "Nos -> control plane (HTTPS)"
+  description                  = "Nos para control plane (HTTPS)"
 }
 
 resource "aws_vpc_security_group_ingress_rule" "nodes_from_cluster" {
@@ -128,7 +128,7 @@ resource "aws_vpc_security_group_ingress_rule" "nodes_from_cluster" {
   ip_protocol                  = "tcp"
   from_port                    = 1025
   to_port                      = 65535
-  description                  = "Control plane -> nos (webhooks e kubelet)"
+  description                  = "Control plane para nos (webhooks e kubelet)"
 }
 
 resource "aws_security_group" "rds" {
